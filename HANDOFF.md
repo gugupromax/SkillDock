@@ -1,6 +1,6 @@
 # SkillDock 交接说明（HANDOFF · 给 Codex）
 
-接手日期基准：2026-12-30 · 版本 `0.1.0` · 状态见 [PROJECT_STATE.md](PROJECT_STATE.md) · 架构见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+接手日期基准：2026-12-30 · 深色模式增量：2026-12-31 · 版本 `0.1.0` · 状态见 [PROJECT_STATE.md](PROJECT_STATE.md) · 架构见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 
 ## 1. 接手前 5 分钟
 
@@ -12,16 +12,22 @@ git log --oneline -5
 # 1) 只读盘点（安全，不写任何真实目录）
 & "D:\Program Files\Python314\python.exe" run.py --scan-only
 
-# 2) 全部测试（系统临时目录 + 真实 Junction，约 40 秒）
+# 2) 全部测试（系统临时目录 + 真实 Junction，约 40 秒；会创建 Tk 窗口，屏幕被占用时不要跑）
 & "D:\Program Files\Python314\python.exe" -m unittest discover -s tests -t . -v
 
-# 3) 启动真实环境界面（只读预演）
+# 2b) 屏幕被游戏/全屏长测占用时的后台安全测试（不创建任何 Tk 窗口，当前 97 项）
+& "D:\Program Files\Python314\python.exe" -m unittest tests.test_theme tests.test_paths_metadata tests.test_scanner tests.test_planner tests.test_executor tests.test_engine tests.test_cli
+
+# 3) 启动真实环境界面（只读预演；默认读取已保存主题偏好，首次浅色）
 & "D:\Program Files\Python314\python.exe" run.py
+& "D:\Program Files\Python314\python.exe" run.py --theme dark     # 强制深色并记住偏好
 
 # 4) 重置并启动模拟沙箱（唯一允许执行写入的地方）
 & "D:\Program Files\Python314\python.exe" run.py --seed-sandbox sandbox\demo --reset
 & "D:\Program Files\Python314\python.exe" run.py --sim-root sandbox\demo
 ```
+
+> ⚠️ 屏幕占用约束（2026-12-31）：当用户桌面正在跑全屏游戏/长测时，**禁止运行 `tests/test_gui.py`、`scripts/capture_screenshots.py` 或任何会打开前台 Tk 窗口/需要鼠标操作的测试**；只运行 2b 的非 GUI 测试。深色实机渲染与交互因此列为未验项（见 §5.1）。
 
 - Python 解释器：`D:\Program Files\Python314\python.exe`（3.14.3；tkinter 8.6、PyYAML 6.0.3 已装；**没有** pytest/PySide6/PyQt6，也不应安装）。
 - 截图脚本需要已装的 Pillow（仅 `scripts/capture_screenshots.py` 使用，应用运行不依赖它）。
@@ -41,17 +47,21 @@ git log --oneline -5
 & "D:\Program Files\Python314\python.exe" -m unittest discover -s tests -t . -v
 ```
 
-最近一次完整结果（2026-12-30，本机 Windows / Python 3.14.3）：
+结果记录（本机 Windows / Python 3.14.3）：
 
-```
-Ran 83 tests in 41.052s
-OK
-```
+- 2026-12-30（0.1.0 首次交付，完整套件含 GUI）：`Ran 83 tests in 41.052s — OK`
+- 2026-12-31（深色模式增量，屏幕被游戏长测占用，只跑非 GUI 后台测试）：`Ran 97 tests in 29.450s — OK`
+  - 命令：`& "D://Program Files//Python314//python.exe" -m unittest tests.test_theme tests.test_paths_metadata tests.test_scanner tests.test_planner tests.test_executor tests.test_engine tests.test_cli`
+  - 其中 `tests/test_theme.py` 18 项（调色板 key/对比度/深色设计特征/偏好读写/`apply_theme` 假样式记录器/UI 静态一致性）
+  - `tests/test_gui.py` 4 项本次**未运行**（会创建 Tk 窗口，违反屏幕占用约束）；深色实机渲染与交互列为未验项，见 §5.1
+
+当前完整套件共 **101** 项（97 非 GUI + 4 GUI）；`python -m unittest discover -s tests -t .` 会包含 GUI 测试，屏幕空闲时运行。
 
 分模块（`unittest discover` 默认按文件名排序）：
 
 | 模块 | 用例数 | 关键断言 |
 | --- | --- | --- |
+| `tests/test_theme.py` | 18 | 浅/深调色板 key 一致与合法十六进制；共享字典原地更新；深色为深灰背景 + 青绿强调 + 琥珀提示且非反相；30+ 组前景/背景对比度；偏好保存/读取/损坏回退/优先级/沙箱与真实路径；假 `ttk.Style` 记录器验证 `apply_theme` 对 Treeview/表头/按钮/Accent/Entry/Combobox/滚动条/下拉列表/菜单选项的深浅配置；UI 文件无硬编码颜色、token 引用全部存在、主题切换钩子与 `--theme` 存在 |
 | `tests/test_cli.py` | 3 | `--scan-only --json` 输出与 JSON 结构；`--seed-sandbox` + `--sim-root --scan-only/--archive`；未初始化提示 |
 | `tests/test_engine.py` | 8 | 行/筛选/详情/预览/适配元数据；项目覆盖层添加/移除/持久化且技能文件快照不变；归档记录与恢复状态；沙箱种子统计与 reset |
 | `tests/test_executor.py` | 17 | 真实 Junction bind/unbind/share/migrate/promote/delete_public/delete_owned 执行与恢复；删除链接后目标哈希不变；delete_public 清理全部模拟链接且无断链；**promote/migrate/delete_public 每一步故障注入后 home 快照与执行前完全一致**；restore 故障回滚；Guard 越界/穿越/Junction 逃逸/篡改计划/拒绝目录/缺 guard 全拒绝 |
@@ -76,7 +86,7 @@ OK
 
 | 文件 | 行数（约） | 职责 / 从哪里读起 |
 | --- | --- | --- |
-| `run.py` / `skilldock/cli.py` | 18 / 77 | 入口参数：`--scan-only/--json/--seed-sandbox/--sim-root/--archive`、启动 GUI |
+| `run.py` / `skilldock/cli.py` | 18 / 78 | 入口参数：`--scan-only/--json/--seed-sandbox/--sim-root/--archive/--theme light|dark`、启动 GUI |
 | `config/default.json` | 186 | 公共库、6 个 Agent 规则（`discovery/link_support/protected_subdirs`）、4 个项目入口目录、说明书路径、`policy`、适配元数据种子 |
 | `skilldock/config.py` | 317 | `load_config(config_path, sim_root)`、沙箱目录布局常量、用户项目覆盖层（`apply_overlay`） |
 | `skilldock/paths.py` | 212 | Windows 路径工具：`norm_path/canon/is_within/link_kind/read_link_target/resolve_real/create_junction/remove_link/is_junction` |
@@ -90,12 +100,15 @@ OK
 | `skilldock/engine.py` | 509 | `Engine`：`scopes/rows/filter_rows/detail/plan/execute/restore/archive_records/add_project/remove_project/export_scan_json/summary_lines` |
 | `skilldock/sandbox.py` | 147 | `seed_sandbox(sim_root, reset)`：公共库 5 技能、Codex 自有 + `.system`、WorkBuddy 3 Junction + 断链、Antigravity 2 Junction + 2 自有（含同名独立）、2 个项目、模拟说明书 |
 | `skilldock/domain/models.py` | 402 | 全部 dataclass、`HEALTH_LABELS/HEALTH_SEVERITY/health_summary`、`AdaptationMetadata`、`OperationPlan/ExecutionResult/ArchiveRecord` |
-| `skilldock/ui/app.py` | 989 | `SkillDockApp`：树/表/详情/工具栏/右键/拖拽/项目增删/预演与归档入口；`enable_dpi_awareness`、`launch` |
+| `skilldock/ui/app.py` | 1148 | `SkillDockApp`：树/表/详情/工具栏/右键/拖拽/项目增删/预演与归档入口；主题切换（`toggle_theme/apply_theme_mode/_rebuild_ui/_build_all`、顶栏 `theme_btn`）；`enable_dpi_awareness`、`launch(cfg, theme=None)` |
 | `skilldock/ui/dialogs.py` | 424 | `PlanDialog`（预演 + 执行按钮状态）、`ArchiveDialog`（归档/恢复）、`AgentPickerDialog`、`DirectionDialog`（共享 vs 迁移） |
-| `skilldock/ui/theme.py` | 173 | 颜色/字体/ttk 样式 |
+| `skilldock/ui/theme.py` | 431 | `LIGHT_PALETTE` / `DARK_PALETTE` 语义 token、`set_theme/get_theme/is_dark/severity_colors`、`apply_theme(root)`（ttk 样式 + Combobox 列表/原生菜单选项）、字体 |
+| `skilldock/ui/preferences.py` | 92 | 主题偏好 `ui_preferences.json` 的读取/原子保存/默认回退/优先级/切换文案；只写 SkillDock `data_dir` |
+| `skilldock/ui/widgets.py` | 145 | `ThemedMenu` 自绘主题化弹出菜单（Toplevel + Label，支持 `add_command/add_separator/index/tk_popup/Esc/点击外部关闭`） |
+| `tests/test_theme.py` | 400 | 主题调色板/对比度/深色设计特征/偏好持久化/`apply_theme` 假样式验证/UI 静态一致性（纯 Python，不创建窗口） |
 | `tests/helpers.py` | 163 | `SandboxFixture`（临时沙箱、造技能/Junction/断链、快照对比、`assert_no_dangling_links`） |
-| `scripts/capture_screenshots.py` | 169 | 实际启动真实/沙箱界面并抓屏（DPI aware）；沙箱内演示 delete_public 后截图 |
-| `docs/screenshots/` | — | 9 张运行截图（真实 4 + 沙箱 5） |
+| `scripts/capture_screenshots.py` | 181 | 实际启动真实/沙箱界面并抓屏（DPI aware）；沙箱内演示 delete_public 后截图；`--dark` 追加深色 `dark_01~dark_09`（使用临时偏好文件，不读写真实 data 偏好）；**本轮未运行** |
+| `docs/screenshots/` | — | 9 张浅色运行截图（真实 4 + 沙箱 5，2026-12-30）；深色截图待屏幕空闲时用 `--dark` 生成（未验项） |
 | `DEVELOPMENT_PLAN.md` | 62 | 原始任务书（保留，不改） |
 
 ## 5. 关键实现细节与坑（避免踩重复）
@@ -115,6 +128,32 @@ OK
 13. **项目 `.claude/skills`**：实际存在（示例项目 A 1 链接、示例项目 C 4 链接），已纳入 `config/default.json` 项目入口；扫描时属于项目入口链接，指向项目内 `.agents/skills`。别把它误当全局 Claude Code 目录。
 14. **说明书解析**：只解析四列表格（技能/可见端/适合做什么/示例），`## 标题` 为分区；不是安装真值。`skill.name` 与说明书键 `plugin:name` 不同名时不匹配（如 `data-analytics:*` 无本地包）。
 
+### 5.1 深色模式增量（2026-12-31，仅 UI 代码）
+
+**改动文件**：`skilldock/ui/theme.py`、`app.py`、`dialogs.py`、`preferences.py`（新增）、`widgets.py`（新增）、`skilldock/cli.py`（仅加 `--theme`）、`scripts/capture_screenshots.py`（增加 `--dark` 与独立临时偏好路径）、`tests/test_theme.py`（新增）；文档 README / AGENTS / PROJECT_STATE / HANDOFF / ARCHITECTURE。**未改** scanner / planner / executor / filesystem / engine / config / domain 等任何逻辑，也未触碰真实技能目录、真实偏好或外部服务。
+
+**设计要点**
+- 调色板：`theme.py` 两套同 key token；深色 = 深灰层级（`#101318/#131820/#171C24/#1A2029`）+ 青绿强调（`#2DD4BF/#5EEAD4`，按钮填充 `#0F766E`）+ 琥珀状态（`#FBBF24` on `#3A2A0E`）+ 深青绿选中（`#134E4A`）；浅色保留原蓝/浅灰体系并微调 `muted/placeholder/warn/table_head_fg` 以提升对比度。
+- 共享字典 `PALETTE` / `SEVERITY_COLORS` 原地更新，已有 `from .theme import PALETTE` 引用保持有效；所有 tkinter 控件颜色只取 token（静态测试禁止 app/dialogs/widgets/preferences 出现十六进制颜色）。
+- `apply_theme(root)` 重新配置全部 ttk 样式与 `option_add`（Combobox 下拉 Listbox、原生 Menu 的兜底配色）。
+- 切换：顶栏右侧按钮（`toggle_theme` 用 `after_idle` 调度）→ `apply_theme_mode` 更新调色板/保存偏好 → `_rebuild_ui` 保存当前范围、搜索词、状态筛选、排序、选中行，销毁并重建 `self.container`（树/表/详情/搜索/状态栏），恢复选中与详情。对话框（预演、归档、选择器）每次打开按当前 PALETTE 构建。
+- 右键与树节点菜单改用 `ThemedMenu`（Windows 原生 `tk.Menu` 忽略配色）；`_on_table_context/_on_nav_context` 不再在弹出后立刻 `grab_release`，改由菜单自行管理 grab/Esc/点击外部关闭。
+- 偏好：`ui_preferences.json`，真实环境 `data/ui_preferences.json`（gitignore），沙箱 `<sim>/.skilldock/ui_preferences.json`；`--theme` 写入偏好并覆盖当前主题；损坏/非法值回退浅色；保存失败只在状态栏提示、不崩溃。
+- 已知未主题化：系统原生 `messagebox` 与 `askdirectory` 文件夹选择框由 Windows 绘制；应用不重启时若用程序方式在模态弹窗打开期间切主题，已打开弹窗不会重建（UI 上因 modal grab 不可达）。
+
+**验证结果（2026-12-31）**
+- `python -m compileall -q skilldock run.py tests scripts`：通过。
+- 后台非 GUI 测试 97 项：`OK`（29.45s），包含主题 18 项、真实环境只读扫描、沙箱/Junction/回滚/越界等原有逻辑全部复验通过；`run.py --scan-only` 仍为公共库 50 / 包 74 / 入口 271 / 异常 0，与 2026-12-30 一致；`data/` 未被创建（没有写真实偏好）。
+- 未调用/试运行任何真实技能（尤其IM 类技能），未申请外部权限，未写真实技能目录。
+
+**未验项（屏幕被“三国志”长测占用，禁止前台窗口/焦点切换/鼠标操作）**
+1. `tests/test_gui.py` 4 项（真实 Tk 窗口构建、主题相关无回归）本次**未运行**；上次通过是 2026-12-30 改动前。
+2. 深色主题实机视觉：顶栏/树/表格/详情/预览/搜索框/筛选下拉/按钮/状态栏/预演弹窗/归档弹窗的实际渲染、可读性与对比度观感；`theme.py` 的 ttk 样式仅通过假 `Style` 记录器与静态测试验证，未在真实 Tk 中 `apply_theme`。
+3. 顶栏“切换到深色/浅色”按钮的实际点击、`after_idle` 重建流程、切换后当前范围/搜索词/筛选/选中行恢复；`ThemedMenu` 的真实弹出、悬停、Esc/点击外部关闭与命令触发；深色下 Combobox 下拉列表配色（`option_add` 生效情况）。
+4. 偏好文件在真实环境 `data/ui_preferences.json` 的实际落盘与重启恢复（仅用临时目录/沙箱路径单测覆盖）。
+5. 深色截图 `dark_01~dark_09` 未生成；`scripts/capture_screenshots.py --dark` 改动未实际执行（仅编译检查）。
+6. 屏幕空闲后的验收命令：`python -m unittest discover -s tests -t . -v`（应 101 项通过）→ `python run.py --theme dark` 人工看深色与切换 → `python scripts/capture_screenshots.py --dark` 生成深色截图 → `python run.py --seed-sandbox sandbox\demo --reset` 恢复干净沙箱。
+
 ## 6. 建议 Codex 接手后的第一批动作
 
 1. **独立复核**（只读）：`git log`、跑全部测试、跑 `run.py --scan-only`、跑 `scripts/capture_screenshots.py` 对比截图；重点审 `filesystem.py`/`executor.py` 的 undo 与 guard 是否有遗漏。
@@ -128,9 +167,10 @@ OK
 
 - 真实目录写入验收：**未做**（按计划本阶段强制禁用；所有真实操作仅预演）。
 - 符号链接**创建**：**未验证**（本机无权限，WinError 1314）；Junction 创建/移动/删除为真实操作测试；符号链接**读取**已由真实项目 `.claude/skills` 链接覆盖。
-- 拖拽：实现基础交互，但**未做自动化鼠标事件测试**；右键与按钮为等价入口并已测试。
+- 拖拽：实现基础交互，但**未做自动化鼠标事件测试**；右键与按钮为等价入口并已测试。2026-12-31 因屏幕占用未复跑 `test_gui.py`，拖拽与菜单在深色下的实机行为同属未验项。
+- 深色模式实机验证（2026-12-31 新增，因屏幕被“三国志”长测占用未打开前台窗口）：`tests/test_gui.py` 4 项未复跑；实机渲染、顶栏切换按钮、`after_idle` 重建、偏好落盘/重启恢复、`ThemedMenu` 弹出与 Esc/点击外部关闭、Combobox 下拉深色配色、深色截图 `dark_01~dark_09` 均**未验**；已通过 18 项纯 Python 主题测试（调色板 key/对比度/深色设计特征/偏好读写/假 Style 验证 `apply_theme`/静态一致性）与 compileall。空闲验收步骤见 §5.1。
 - 进程被强杀时的崩溃恢复：**未实现**（进程内异常已事务回滚，测试逐步注入验证）。
 - 真实环境归档/恢复：UI 只读展示（`archive_dir = data/archive` 在真实环境不会产生记录）；恢复只在沙箱可用。
-- UI 细节：表头排序为简单切换；搜索为不区分大小写的子串匹配；长文本以 `char` 换行；无主题切换/多语言。
+- UI 细节：表头排序为简单切换；搜索为不区分大小写的子串匹配；长文本以 `char` 换行；系统原生 `messagebox`/`filedialog` 不随主题变色；仅中文。
 - 依赖：应用运行不需要 Pillow；截图脚本用已装 Pillow 12.1.1。
 - 本地 Git：仅本地提交，无 remote；若需远程仓库由用户明确指示。

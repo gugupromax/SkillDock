@@ -14,8 +14,23 @@ from typing import Any
 from ..config import AppConfig
 from ..domain.models import OperationPlan, OperationRequest, Row
 from ..engine import Engine
+from . import preferences
 from .dialogs import ArchiveDialog, PlanDialog, pick_agent, pick_direction
-from .theme import FONT_BOLD, FONT_DETAIL_TITLE, FONT_MONO, FONT_SECTION, FONT_SMALL, FONT_TINY, FONT_TITLE, PALETTE, SEVERITY_COLORS, apply_theme
+from .theme import (
+    FONT_BOLD,
+    FONT_DETAIL_TITLE,
+    FONT_MONO,
+    FONT_SECTION,
+    FONT_SMALL,
+    FONT_TINY,
+    FONT_TITLE,
+    PALETTE,
+    SEVERITY_COLORS,
+    apply_theme,
+    get_theme,
+    set_theme,
+)
+from .widgets import ThemedMenu
 
 STATUS_OPTIONS: list[tuple[str, str]] = [
     ("全部状态", "all"),
@@ -57,13 +72,13 @@ class SearchEntry(tk.Entry):
         if not self.get():
             self._has_placeholder = True
             self.insert(0, self.placeholder)
-            self.configure(fg=PALETTE["subtle"])
+            self.configure(fg=PALETTE["placeholder"])
 
     def _focus_in(self, _e=None) -> None:
         if self._has_placeholder:
             self.delete(0, "end")
             self._has_placeholder = False
-            self.configure(fg=PALETTE["text"])
+            self.configure(fg=PALETTE["input_fg"])
 
     def _focus_out(self, _e=None) -> None:
         if not self.get():
@@ -80,7 +95,7 @@ class SearchEntry(tk.Entry):
     def clear(self) -> None:
         self._has_placeholder = False
         self.delete(0, "end")
-        self.configure(fg=PALETTE["text"])
+        self.configure(fg=PALETTE["input_fg"])
         self.on_change("")
 
     def set_value(self, text: str) -> None:
@@ -88,9 +103,9 @@ class SearchEntry(tk.Entry):
         self.delete(0, "end")
         if text:
             self.insert(0, text)
-            self.configure(fg=PALETTE["text"])
+            self.configure(fg=PALETTE["input_fg"])
         else:
-            self.configure(fg=PALETTE["text"])
+            self.configure(fg=PALETTE["input_fg"])
             try:
                 if self.focus_get() is not self:
                     self._show_placeholder()
@@ -98,9 +113,20 @@ class SearchEntry(tk.Entry):
                 self._show_placeholder()
         self.on_change(text)
 
+    def set_text(self, text: str) -> None:
+        """仅设置显示文本（不触发 on_change）；用于切换主题重建界面后恢复搜索框内容。"""
+        self._has_placeholder = False
+        self.delete(0, "end")
+        if text:
+            self.insert(0, text)
+            self.configure(fg=PALETTE["input_fg"])
+        else:
+            self.configure(fg=PALETTE["input_fg"])
+            self._show_placeholder()
+
 
 class SkillDockApp:
-    def __init__(self, root: tk.Tk, engine: Engine):
+    def __init__(self, root: tk.Tk, engine: Engine, theme: str | None = None, preferences_path: str | None = None):
         self.root = root
         self.engine = engine
         self.current_scope = "overview"
@@ -117,28 +143,114 @@ class SkillDockApp:
         self.last_plan_dialog: PlanDialog | None = None
         self.last_archive_dialog: ArchiveDialog | None = None
         self.last_plan: OperationPlan | None = None
+        self._sash_after_id: str | None = None
 
-        apply_theme(root)
+        # 主题偏好：显式参数（--theme）> 已保存偏好 > 默认浅色
+        self.preferences_path = preferences_path or preferences.preferences_path(engine)
+        initial = preferences.resolve_initial_theme(self.preferences_path, theme)
+        set_theme(initial)
+        self.theme_mode = get_theme()
+        if theme is not None and preferences.normalize_theme(theme) is not None:
+            try:
+                preferences.save_theme_preference(self.preferences_path, self.theme_mode)
+            except Exception:
+                pass
+
         root.title("SkillDock · 跨 Agent 技能管理器")
         root.geometry("1500x880")
         root.minsize(1200, 720)
-        root.configure(bg=PALETTE["bg"])
-
-        self._build_header()
-        self._build_toolbar()
-        self._build_main()
-        self._build_statusbar()
+        self._build_all()
         self._refresh_all(select_key="overview")
         self._sash_after_id = root.after(90, self._init_sashes)
         root.bind("<F5>", lambda _e: self._on_refresh())
         root.bind("<Control-f>", lambda _e: self.search_entry.focus_set())
 
     # ------------------------------------------------------------------
+    # 主题切换（浅色 <-> 深色，记忆偏好；重建主界面容器以统一全部控件配色）
+    # ------------------------------------------------------------------
+    def toggle_theme(self) -> None:
+        # 通过 after_idle 延迟到按钮回调返回后再重建容器，避免在按钮自身回调中销毁按钮
+        target = preferences.next_theme(self.theme_mode)
+        self.root.after_idle(lambda t=target: self.apply_theme_mode(t, persist=True))
+
+    def apply_theme_mode(self, mode: str, persist: bool = True) -> None:
+        normalized = preferences.normalize_theme(mode)
+        if normalized is None:
+            return
+        old_scope = self.current_scope
+        old_search = self.search_query
+        old_filter = self.status_filter
+        old_key = self._selected_row.key if self._selected_row else None
+        set_theme(normalized)
+        self.theme_mode = get_theme()
+        save_err = ""
+        if persist:
+            try:
+                preferences.save_theme_preference(self.preferences_path, self.theme_mode)
+            except Exception as exc:
+                save_err = f"偏好保存失败：{exc}"
+        self._rebuild_ui(old_scope, old_search, old_filter, old_key, save_err)
+
+    def _rebuild_ui(self, scope: str, search: str, status: str, selected_key: str | None, save_err: str = "") -> None:
+        if self._sash_after_id:
+            try:
+                self.root.after_cancel(self._sash_after_id)
+            except tk.TclError:
+                pass
+            self._sash_after_id = None
+        self.current_scope = scope or "overview"
+        self.search_query = search or ""
+        self.status_filter = status or "all"
+        self._selected_row = None
+        self._all_rows = []
+        self._filtered_rows = []
+        self._row_by_iid = {}
+        self._drag = None
+        try:
+            self.container.destroy()
+        except (AttributeError, tk.TclError):
+            pass
+        self._build_all()
+        self._refresh_tree()
+        key = self.current_scope if self.current_scope in self._scope_meta else "overview"
+        if self.nav.exists(key):
+            self.nav.selection_set(key)
+            self.nav.focus(key)
+            self.nav.see(key)
+        self.select_scope(key)
+        self.search_entry.set_text(self.search_query)
+        if selected_key:
+            for iid, row in self._row_by_iid.items():
+                if row.key == selected_key:
+                    self.table.selection_set(iid)
+                    self.table.focus(iid)
+                    self.table.see(iid)
+                    self._selected_row = row
+                    self._show_detail(row)
+                    break
+        self._sash_after_id = self.root.after(90, self._init_sashes)
+        extra = f"已切换到{preferences.theme_label(self.theme_mode)}模式"
+        if save_err:
+            extra += f"（{save_err}）"
+        self._update_status(extra=extra)
+
+    def _build_all(self) -> None:
+        p = PALETTE
+        self.root.configure(bg=p["bg"])
+        apply_theme(self.root)
+        self.container = tk.Frame(self.root, bg=p["bg"])
+        self.container.pack(fill="both", expand=True)
+        self._build_header()
+        self._build_toolbar()
+        self._build_main()
+        self._build_statusbar()
+
+    # ------------------------------------------------------------------
     # 布局构建
     # ------------------------------------------------------------------
     def _build_header(self) -> None:
         p = PALETTE
-        header = tk.Frame(self.root, bg=p["header_bg"], height=64)
+        header = tk.Frame(self.container, bg=p["header_bg"], height=64)
         header.pack(fill="x")
         header.pack_propagate(False)
         left = tk.Frame(header, bg=p["header_bg"])
@@ -149,16 +261,35 @@ class SkillDockApp:
         right = tk.Frame(header, bg=p["header_bg"])
         right.pack(side="right", padx=(0, 18), pady=8)
         is_sb = self.engine.is_sandbox
-        badge_bg = "#065F46" if is_sb else "#92400E"
-        badge_fg = "#D1FAE5" if is_sb else "#FEF3C7"
+        badge_bg = p["mode_sandbox_bg"] if is_sb else p["mode_real_bg"]
+        badge_fg = p["mode_sandbox_fg"] if is_sb else p["mode_real_fg"]
         mode_text = "模拟沙箱 · 可在沙箱内执行" if is_sb else "真实环境 · 只读预演"
         tk.Label(right, text=mode_text, bg=badge_bg, fg=badge_fg, font=FONT_SMALL, padx=10, pady=4).pack(side="right", padx=(8, 0))
+        self.theme_btn = tk.Button(
+            right,
+            text=preferences.toggle_button_text(self.theme_mode),
+            command=self.toggle_theme,
+            bg=p["header_btn_bg"],
+            fg=p["header_btn_fg"],
+            activebackground=p["header_btn_hover"],
+            activeforeground=p["header_btn_fg"],
+            relief="flat",
+            bd=0,
+            highlightthickness=0,
+            font=FONT_SMALL,
+            padx=10,
+            pady=3,
+            cursor="hand2",
+        )
+        self.theme_btn.pack(side="right", padx=(0, 8))
         root_text = self.engine.cfg.sim_root if is_sb else self.engine.cfg.home
-        tk.Label(right, text=f"扫描根 {root_text}", bg=p["header_bg"], fg=p["header_sub"], font=FONT_TINY).pack(side="right")
+        tk.Label(right, text=f"扫描根 {root_text}", bg=p["header_bg"], fg=p["header_sub"], font=FONT_TINY).pack(side="right", padx=(0, 8))
+        # 深色模式下为顶栏加一条低饱和青绿分隔线；浅色模式下与顶栏同色（视觉不可见）
+        tk.Frame(self.container, bg=p["header_line"], height=2).pack(fill="x")
 
     def _build_toolbar(self) -> None:
         p = PALETTE
-        bar = tk.Frame(self.root, bg=p["panel"], height=48)
+        bar = tk.Frame(self.container, bg=p["panel"], height=48)
         bar.pack(fill="x")
         bar.pack_propagate(False)
         tk.Frame(bar, bg=p["panel"], width=12).pack(side="left")
@@ -169,17 +300,20 @@ class SkillDockApp:
             self._on_search_change,
             width=24,
             relief="flat",
-            bg=p["panel"],
-            fg=p["text"],
-            insertbackground=p["text"],
+            bg=p["input_bg"],
+            fg=p["input_fg"],
+            insertbackground=p["input_fg"],
+            selectbackground=p["select_bg"],
+            selectforeground=p["select_fg"],
             font=FONT_SMALL,
             highlightthickness=1,
-            highlightbackground=p["border_strong"],
-            highlightcolor=p["accent"],
+            highlightbackground=p["input_border"],
+            highlightcolor=p["input_focus"],
         )
         self.search_entry.pack(side="left", ipady=5, padx=(4, 10))
 
-        self.status_var = tk.StringVar(value=STATUS_OPTIONS[0][0])
+        current_label = next((lbl for lbl, code in STATUS_OPTIONS if code == self.status_filter), STATUS_OPTIONS[0][0])
+        self.status_var = tk.StringVar(value=current_label)
         self.status_combo = ttk.Combobox(bar, textvariable=self.status_var, values=[x[0] for x in STATUS_OPTIONS], state="readonly", width=10, font=FONT_SMALL)
         self.status_combo.pack(side="left", padx=(0, 10), ipady=2)
         self.status_combo.bind("<<ComboboxSelected>>", self._on_status_selected)
@@ -203,11 +337,11 @@ class SkillDockApp:
         self.btn_refresh = ttk.Button(bar, text="刷新 F5", command=self._on_refresh)
         self.btn_refresh.pack(side="right", padx=4)
 
-        tk.Frame(self.root, bg=p["border"], height=1).pack(fill="x")
+        tk.Frame(self.container, bg=p["border"], height=1).pack(fill="x")
 
     def _build_main(self) -> None:
         p = PALETTE
-        self.paned = ttk.Panedwindow(self.root, orient="horizontal")
+        self.paned = ttk.Panedwindow(self.container, orient="horizontal")
         self.paned.pack(fill="both", expand=True, padx=10, pady=(8, 6))
 
         # ---- 左栏：树 ----
@@ -263,7 +397,7 @@ class SkillDockApp:
         self.table.tag_configure("sev_info", foreground=p["muted"])
         self.table.tag_configure("sev_ok", foreground=p["text"])
         self.table.tag_configure("odd", background=p["row_odd"])
-        self.table.tag_configure("even", background=p["panel"])
+        self.table.tag_configure("even", background=p["row_even"])
         self.table.bind("<<TreeviewSelect>>", self._on_table_select)
         self.table.bind("<Button-3>", self._on_table_context)
         self.table.bind("<ButtonPress-1>", self._on_drag_press, add="+")
@@ -286,12 +420,26 @@ class SkillDockApp:
 
         info_wrap = tk.Frame(self.detail_paned, bg=p["panel"])
         self.detail_paned.add(info_wrap, weight=3)
-        self.info_text = tk.Text(info_wrap, bg=p["panel"], fg=p["text"], font=FONT_SMALL, relief="flat", wrap="char", padx=10, pady=4, highlightthickness=0, state="disabled", cursor="arrow")
+        self.info_text = tk.Text(
+            info_wrap,
+            bg=p["panel"],
+            fg=p["text"],
+            font=FONT_SMALL,
+            relief="flat",
+            wrap="char",
+            padx=10,
+            pady=4,
+            highlightthickness=0,
+            state="disabled",
+            cursor="arrow",
+            selectbackground=p["select_bg"],
+            selectforeground=p["select_fg"],
+        )
         info_vs = ttk.Scrollbar(info_wrap, orient="vertical", command=self.info_text.yview)
         self.info_text.configure(yscrollcommand=info_vs.set)
         self.info_text.pack(side="left", fill="both", expand=True)
         info_vs.pack(side="right", fill="y")
-        self.info_text.tag_configure("h", font=FONT_BOLD, foreground=p["accent_dark"], spacing1=8, spacing3=3)
+        self.info_text.tag_configure("h", font=FONT_BOLD, foreground=p["heading"], spacing1=8, spacing3=3)
         self.info_text.tag_configure("label", foreground=p["muted"])
         self.info_text.tag_configure("value", foreground=p["text"])
         self.info_text.tag_configure("mono", foreground=p["muted"], font=FONT_MONO)
@@ -306,7 +454,22 @@ class SkillDockApp:
         self.preview_title.pack(fill="x", padx=4, pady=(4, 2))
         prev_inner = tk.Frame(prev_wrap, bg=p["panel"])
         prev_inner.pack(fill="both", expand=True)
-        self.preview_text = tk.Text(prev_inner, bg="#FBFCFD", fg=p["text"], font=FONT_MONO, relief="flat", wrap="char", padx=10, pady=6, highlightthickness=1, highlightbackground=p["border"], state="disabled", cursor="arrow")
+        self.preview_text = tk.Text(
+            prev_inner,
+            bg=p["preview_bg"],
+            fg=p["text"],
+            font=FONT_MONO,
+            relief="flat",
+            wrap="char",
+            padx=10,
+            pady=6,
+            highlightthickness=1,
+            highlightbackground=p["preview_border"],
+            state="disabled",
+            cursor="arrow",
+            selectbackground=p["select_bg"],
+            selectforeground=p["select_fg"],
+        )
         prev_vs = ttk.Scrollbar(prev_inner, orient="vertical", command=self.preview_text.yview)
         self.preview_text.configure(yscrollcommand=prev_vs.set)
         self.preview_text.pack(side="left", fill="both", expand=True)
@@ -314,8 +477,8 @@ class SkillDockApp:
 
     def _build_statusbar(self) -> None:
         p = PALETTE
-        tk.Frame(self.root, bg=p["border"], height=1).pack(fill="x")
-        bar = tk.Frame(self.root, bg=p["panel_alt"], height=28)
+        tk.Frame(self.container, bg=p["border"], height=1).pack(fill="x")
+        bar = tk.Frame(self.container, bg=p["panel_alt"], height=28)
         bar.pack(fill="x")
         bar.pack_propagate(False)
         self.status_left = tk.Label(bar, text="", bg=p["panel_alt"], fg=p["text"], font=FONT_TINY, anchor="w")
@@ -514,7 +677,8 @@ class SkillDockApp:
         self.status_left.configure(text=left)
         scan = self.engine.scan
         mode = "模拟沙箱（可执行，可回滚）" if self.engine.is_sandbox else "真实环境只读（强制禁用写入）"
-        self.status_right.configure(text=f"{mode} · 扫描 {scan.generated_at.replace('T', ' ')[:19]} · 耗时 {scan.scan_seconds:.2f}s")
+        theme_txt = preferences.theme_label(self.theme_mode)
+        self.status_right.configure(text=f"主题 {theme_txt} · {mode} · 扫描 {scan.generated_at.replace('T', ' ')[:19]} · 耗时 {scan.scan_seconds:.2f}s")
 
     # ------------------------------------------------------------------
     # 详情面板
@@ -768,13 +932,11 @@ class SkillDockApp:
         self._selected_row = row
         self._show_detail(row)
         menu = self._build_row_menu(row)
-        try:
-            menu.tk_popup(event.x_root, event.y_root)
-        finally:
-            menu.grab_release()
+        # ThemedMenu 自行管理 grab / 点击外部或 Esc 关闭，这里不要立刻 grab_release
+        menu.tk_popup(event.x_root, event.y_root)
 
-    def _build_row_menu(self, row: Row) -> tk.Menu:
-        menu = tk.Menu(self.root, tearoff=0, font=FONT_SMALL)
+    def _build_row_menu(self, row: Row) -> ThemedMenu:
+        menu = ThemedMenu(self.root)
         pkg = self.engine.scan.packages.get(row.package_id or "")
         eid = self._entity_entry_id(row)
         added = False
@@ -816,12 +978,9 @@ class SkillDockApp:
             return
         self.nav.selection_set(iid)
         pid = iid.split(":", 1)[1]
-        menu = tk.Menu(self.root, tearoff=0, font=FONT_SMALL)
+        menu = ThemedMenu(self.root)
         menu.add_command(label="移除项目扫描根目录（不删除文件）", command=lambda p=pid: self._remove_project(p))
-        try:
-            menu.tk_popup(event.x_root, event.y_root)
-        finally:
-            menu.grab_release()
+        menu.tk_popup(event.x_root, event.y_root)
 
     def _copy(self, text: str) -> None:
         try:
@@ -979,11 +1138,11 @@ def enable_dpi_awareness() -> None:
         pass
 
 
-def launch(cfg: AppConfig) -> int:
+def launch(cfg: AppConfig, theme: str | None = None) -> int:
     enable_dpi_awareness()
     root = tk.Tk()
     engine = Engine(cfg)
-    app = SkillDockApp(root, engine)
+    app = SkillDockApp(root, engine, theme=theme)
     root._skilldock_app = app  # 保留引用，便于调试/截图脚本
     root.mainloop()
     return 0

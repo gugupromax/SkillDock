@@ -111,7 +111,16 @@ ui (tkinter) ──▶ engine (门面) ──▶ scanner ──▶ adapters ─�
 - 右栏 `Engine.detail(row)` 返回结构化字段、健康、可见 Agent、适配、关联入口、同名独立副本、已知用途、文本关联、预览文本。
 - 拖拽：表格 `<ButtonPress-1>/<B1-Motion>/<ButtonRelease-1>` → 松开位置映射左树节点 → `_handle_drop` 生成对应预演计划（公共库 → 提升；Agent 节点 → 绑定/共享或迁移选择；其他给状态提示）。右键与按钮为等价入口。
 
-## 8. 可扩展点（后续）
+## 8. 界面主题（浅色 / 深色）
+
+- `skilldock/ui/theme.py`：`LIGHT_PALETTE` / `DARK_PALETTE` 两套 key 完全一致的语义 token；`PALETTE` 与 `SEVERITY_COLORS` 是原地更新的共享字典，其他模块按引用导入后在切换主题时仍然有效。`set_theme(name)` 更新调色板；`apply_theme(root)` 重新配置全部 ttk 样式（Treeview/表头/按钮/Accent/Danger/Entry/Combobox/滚动条/Panedwindow/Sash）并用 `option_add` 设置下拉列表与原生菜单的配色。
+- 深色不是反相：深灰层级背景、青绿主强调、琥珀状态提示；`tests/test_theme.py` 校验两套主题 key 一致、深色设计特征（背景亮度、青绿/琥珀色相、与浅色 token 均不同）及关键前景/背景对比度（>4.5 / 7.0）。
+- `skilldock/ui/preferences.py`：主题偏好文件 `ui_preferences.json`，真实环境位于 `<项目>/data/`（已 gitignore），沙箱位于 `<sim>/.skilldock/`；原子写入（`.tmp` + `os.replace`）；读取失败/非法值回退默认浅色；`resolve_initial_theme` 优先级：显式 `--theme` > 已保存偏好 > 默认浅色。
+- `skilldock/ui/widgets.py`：`ThemedMenu` 用无边框 Toplevel + Label 自绘弹出菜单（Windows 原生 `tk.Menu` 忽略背景/前景色）；API 兼容 `add_command / add_separator / index("end") / tk_popup / grab_release / destroy`，支持 Esc、点击外部关闭。
+- 切换流程：`SkillDockApp.toggle_theme()`（`after_idle` 调度，避免在按钮回调内销毁自身）→ `apply_theme_mode()` 更新调色板、保存偏好 → `_rebuild_ui()` 保存当前范围/搜索词/状态筛选/选中行，销毁并重建主容器 `self.container`（树、表格、详情、搜索、菜单、状态栏全部按新 token 重建），重新套用样式并恢复状态。对话框（预演、归档、选择器）以当前主题新建，颜色同样只取自 `PALETTE`。系统原生 `messagebox`/`filedialog` 由 Windows 绘制，不随应用主题变化。
+- 主题偏好只写入 SkillDock 数据目录，不触碰真实技能目录；未改变任何只读保护逻辑（Scanner/Planner/Executor/WriteGuard 均未改）。
+
+## 9. 可扩展点（后续）
 
 - **同技能跨客户端适配层**：`AdaptationMetadata` 已预留 `skillId + agentId`；后续可评估独立规则文件或生成明确标记的派生技能包（不修改公共原件），并跟踪来源、版本、差异。
 - **扫描缓存 / 增量刷新**：目前真实扫描 ~1.3s；可在包级缓存 SKILL.md 元数据与引用。

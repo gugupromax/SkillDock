@@ -25,6 +25,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--scan-only", action="store_true", help="只做只读盘点并输出摘要，不启动界面")
     p.add_argument("--json", dest="json_path", default=None, metavar="FILE", help="配合 --scan-only 导出完整扫描 JSON")
     p.add_argument("--archive", action="store_true", help="列出归档/恢复事务（只读）")
+    p.add_argument("--theme", choices=["light", "dark"], default=None, help="启动界面时强制主题（同时写入偏好；默认读取已保存偏好，首次为浅色）")
     return p
 
 
@@ -74,4 +75,4 @@ def main(argv: list[str] | None = None) -> int:
 
     from .ui.app import launch
 
-    return launch(cfg)
+    return launch(cfg, theme=args.theme)

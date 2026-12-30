@@ -23,7 +23,9 @@
 - `filesystem.py`：`WriteGuard` + `Transaction`；新增步骤动作必须同时实现 undo 并写测试。
 - `executor.py`：执行计划、写归档清单、恢复；故障注入 `fault_injector` 用于测试中断回滚。
 - `engine.py`：UI/CLI 门面（行、筛选、详情、项目覆盖层、归档）。
-- `ui/`：tkinter；`app.py` 主窗口，`dialogs.py` 预演/归档/选择对话框，`theme.py` 主题。
+- `ui/`：tkinter；`app.py` 主窗口，`dialogs.py` 预演/归档/选择对话框，`theme.py` 浅色/深色调色板与 ttk 样式，`preferences.py` 主题偏好持久化，`widgets.py` 自绘主题化弹出菜单 `ThemedMenu`。
+- **主题纪律（0.1.x 起）**：界面颜色只能引用 `ui/theme.py` 中 `PALETTE` 的语义 token；`LIGHT_PALETTE` 与 `DARK_PALETTE` 必须保持相同 key 集合，新增 token 两套都要定义并满足 `tests/test_theme.py` 的对比度要求；`app.py / dialogs.py / widgets.py / preferences.py` 中禁止写死十六进制颜色。原生 `tk.Menu` 在 Windows 忽略配色，弹出菜单统一用 `ThemedMenu`。主题切换通过重建 `self.container` 实现，不要在构建控件时缓存颜色常量或绕过 `PALETTE`。
+- **屏幕占用纪律**：当用户桌面被游戏/全屏长测占用时，禁止运行会创建 Tk 窗口的测试/截图脚本（`tests/test_gui.py`、`scripts/capture_screenshots.py`）；只运行不创建窗口的测试（`tests/test_theme.py` 及其它非 GUI 模块）。
 
 ## 修改后必须运行
 

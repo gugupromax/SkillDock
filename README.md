@@ -22,11 +22,27 @@ cd E:\GitHub\SkillDock
 & "D:\Program Files\Python314\python.exe" run.py --seed-sandbox sandbox\demo --reset
 & "D:\Program Files\Python314\python.exe" run.py --sim-root sandbox\demo
 
+# 3b) 主题：界面顶栏右侧可一键切换 浅色 <-> 深色（自动记住偏好）；也可命令行指定
+& "D:\Program Files\Python314\python.exe" run.py --theme dark
+
 # 4) 运行全部测试（全部使用系统临时目录，不触碰真实技能目录）
 & "D:\Program Files\Python314\python.exe" -m unittest discover -s tests -t . -v
 ```
 
 > 运行 `run.py --sim-root sandbox\demo` 时，只有 `sandbox\demo` 内的模拟目录可写；真实技能目录、客户端配置、项目资料始终只读。
+
+## 浅色 / 深色主题
+
+- **切换**：界面顶栏右侧“切换到深色 / 切换到浅色”按钮，或启动参数 `--theme light|dark`；启动时按“`--theme` > 已保存偏好 > 默认浅色”决定主题。
+- **记忆偏好**：写入 SkillDock 自己的数据目录，不触碰真实技能目录：
+  - 真实环境：`E:\GitHub\SkillDock\data\ui_preferences.json`（已 gitignore）
+  - 模拟沙箱：`sandbox\demo\.skilldock\ui_preferences.json`
+  - 内容形如 `{"theme": "dark", "updated_at": "..."}`；文件缺失/损坏/取值非法时自动回退浅色，不崩溃。
+- **深色设计（不是反相）**：深灰层级背景（窗口 `#101318` < 状态栏 `#131820` < 面板 `#171C24` < 奇数行 `#1A2029`）、青绿主强调（`#2DD4BF / #5EEAD4`，填充按钮 `#0F766E`）、琥珀色状态提示（`#FBBF24` on `#3A2A0E`）、深青绿选中态（`#134E4A`）、更深一档的 SKILL.md 只读预览底色（`#0D1218`）。
+- **统一范围**：左树、中央表格（表头/行/选中/奇数行/健康色）、右侧详情与预览、搜索框与筛选下拉（含下拉列表配色）、自绘右键菜单 `ThemedMenu`（Windows 原生 `tk.Menu` 会忽略颜色）、顶栏与按钮、预演对话框、归档与恢复对话框、Agent 选择与共享/迁移选择对话框、状态栏。所有控件颜色只取自 `skilldock/ui/theme.py` 的 `PALETTE` 语义 token（两套主题 key 完全一致，测试校验对比度）。
+- **切换实现**：沿用 tkinter/ttk，不重写架构。切换时更新共享调色板并重建主窗口容器（保留当前范围、搜索词、状态筛选、排序、选中行），随后重新套用 ttk 样式；对话框在下次打开时使用当前主题。
+- 系统原生的 `messagebox` / 文件夹选择框由 Windows 绘制，不随应用主题变色（已知限制）。
+- 深色主题截图需在桌面空闲时运行 `scripts\capture_screenshots.py --dark` 生成 `dark_01~dark_09`；本轮因屏幕被长测占用，未打开前台窗口，深色实机渲染列为未验项（详见 [HANDOFF.md](HANDOFF.md)）。
 
 ## 界面与功能
 
@@ -109,7 +125,7 @@ E:\GitHub\SkillDock
 │   ├── engine.py              # UI/CLI 门面
 │   ├── sandbox.py             # 模拟沙箱种子
 │   ├── cli.py / __main__.py
-│   └── ui/                    # tkinter 界面（app / dialogs / theme；不直接操作文件系统）
+│   └── ui/                    # tkinter 界面（app / dialogs / theme / preferences / widgets；不直接操作文件系统）
 ├── tests/                     # unittest 测试（全部临时目录 + 真实 Junction）
 ├── scripts/capture_screenshots.py
 ├── docs/                      # 架构说明 + 截图

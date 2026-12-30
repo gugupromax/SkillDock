@@ -1,10 +1,25 @@
 # SkillDock 项目状态（PROJECT_STATE）
 
-更新：2026-12-30 · 版本 `0.1.0`（第一版，WorkBuddy 交付，待 Codex 接手复核/深化）
+更新：2026-12-31 · 版本 `0.1.0`（第一版 + 深色模式增量，WorkBuddy 交付，待 Codex 接手复核/深化）
 
 ## 一句话结论
 
 第一版已可运行：真实环境只读盘点（公共库 50 / 技能包 74 / 入口 271）+ tkinter 文件管理器式界面 + 7 类操作干运行预演 + 隔离模拟沙箱内的真实 Junction 执行/回滚/归档恢复；`unittest` 83 项全部通过（约 41 秒）；真实环境强制只读由代码强制保证，界面截图已留存。
+
+## 2026-12-31 增量：完整深色模式（仅界面代码）
+
+| 项 | 状态 | 说明 / 证据 |
+| --- | --- | --- |
+| 深色 / 浅色双主题调色板（深灰背景、青绿强调、琥珀状态提示，非反相） | 完成（静态 + 纯 Python 验证） | `skilldock/ui/theme.py`：`LIGHT_PALETTE` / `DARK_PALETTE` 同 key token；`tests/test_theme.py` 校验深色背景亮度、青绿/琥珀色相、与浅色 token 均不同、30+ 组对比度（主文本 ≥7:1，次文本/语义色 ≥4.5:1） |
+| 浅色保留 + 顶栏一键切换 + 记住偏好 | 完成（逻辑/持久化已验证；实机点击未验） | 顶栏右侧“切换到深色/浅色”按钮；`--theme light|dark`；偏好 `data/ui_preferences.json`（真实）或 `<sim>/.skilldock/ui_preferences.json`（沙箱），原子写入，损坏/非法回退浅色；`toggle_theme` 用 `after_idle` → `apply_theme_mode` → `_rebuild_ui`（保留范围/搜索/筛选/选中行） |
+| 统一树、表格、详情、搜索、菜单、预演与归档弹窗配色 | 完成（静态 + 假 Style 验证；实机渲染未验） | 所有控件只取 `PALETTE` token；`apply_theme` 重配 ttk 样式 + `option_add`；新增 `ThemedMenu` 自绘右键/项目菜单（Windows 原生 `tk.Menu` 忽略配色）；预演/归档/选择对话框颜色全部 token 化 |
+| 不重写架构、不新增依赖 | 完成 | 仅改 `skilldock/ui/*`（新增 `preferences.py`、`widgets.py`）、`cli.py` 加 `--theme`、截图脚本加 `--dark` 支持；无新依赖 |
+| 只读保护保持 | 完成 | `scanner/planner/executor/filesystem/engine/config/domain` 未改；非 GUI 测试 97 项通过（含真实环境只读扫描、越界/回滚等） |
+| 未调用真实技能 / 未申请外部权限 / 未写真实技能目录 | 已遵守 | 未运行IM 类技能等真实技能；未运行任何会打开前台窗口的测试或截图；`data/` 未被创建 |
+| 后台测试记录 | 完成 | 2026-12-31：`Ran 97 tests in 29.450s — OK`（`test_theme` 18 + 其余非 GUI 79）；`compileall` 通过；真实扫描仍为公共库 50 / 入口 271 / 异常 0 |
+| 深色实机验收（GUI 测试、截图、点击切换、真实偏好落盘） | **未验（屏幕占用约束）** | 因“三国志”长测占用屏幕，禁止前台窗口/焦点切换/鼠标操作；`tests/test_gui.py` 4 项未复跑，`scripts/capture_screenshots.py --dark` 未运行；待屏幕空闲时按 HANDOFF §5.1 验收 |
+
+> 2026-12-30 的 83 项完整通过记录（含 GUI 4 项）保留有效，但针对深色改动后的 GUI 回归尚未运行；当前完整套件为 101 项（97 非 GUI + 4 GUI）。
 
 ## 已完成（对照 DEVELOPMENT_PLAN）
 
@@ -113,6 +128,8 @@ SkillDock 只读盘点 · 模式：真实环境 · 只读预演
 | 扫描性能 | 每次全量读 50 个 SKILL.md 头部 + 引用扫描（~1.3s） | 可接受；后续缓存/增量 |
 | 界面仅中文、Windows 专用 | 依赖 `_winapi.CreateJunction`、`os.path.isjunction`、`ntpath` | 符合目标平台；跨平台不在范围 |
 | 拖拽未自动化测试 | 见待实现 2 | 右键/按钮为等价入口；补 event_generate 测试 |
+| 深色模式实机渲染/交互未验（2026-12-31） | 屏幕被游戏长测占用，未打开前台窗口；GUI 4 项测试与深色截图未运行 | 已用纯 Python 主题测试（对比度、token、偏好、假 Style `apply_theme`）与 compileall 做后台验证；屏幕空闲后按 HANDOFF §5.1 验收 |
+| 系统原生弹窗不随主题 | `messagebox` / `askdirectory` 由 Windows 绘制 | 已知限制；应用内预演/归档/选择对话框与自绘菜单均已主题化 |
 
 ## 交付证据
 

@@ -1,0 +1,125 @@
+# SkillDock · 跨 Agent 技能管理器（第一版）
+
+像资源管理器一样盘点和管理本机跨客户端技能：**真实环境只读盘点 + 操作预演**，所有写入只在隔离的**模拟沙箱**中演练，可回滚、可恢复。
+
+- 运行环境：Windows + Python 3.14（`D:\Program Files\Python314\python.exe`）+ tkinter/ttk + PyYAML；无服务器、无数据库、无新增全局依赖、无需联网。
+- 当前版本：`0.1.0`（第一阶段 / WorkBuddy 交付，2026-12-30）。
+- 交接入口：[PROJECT_STATE.md](PROJECT_STATE.md) · [HANDOFF.md](HANDOFF.md) · [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · [AGENTS.md](AGENTS.md)
+
+## 快速开始
+
+```powershell
+cd E:\GitHub\SkillDock
+
+# 1) 只读盘点（不启动界面、不写任何真实目录）
+& "D:\Program Files\Python314\python.exe" run.py --scan-only
+& "D:\Program Files\Python314\python.exe" run.py --scan-only --json data\latest_scan.json
+
+# 2) 启动桌面界面（真实环境：只读盘点 + 操作干运行预演，执行被强制禁用）
+& "D:\Program Files\Python314\python.exe" run.py
+
+# 3) 生成可丢弃的模拟沙箱（含真实 Windows Junction），然后在沙箱中演练执行/恢复
+& "D:\Program Files\Python314\python.exe" run.py --seed-sandbox sandbox\demo --reset
+& "D:\Program Files\Python314\python.exe" run.py --sim-root sandbox\demo
+
+# 4) 运行全部测试（全部使用系统临时目录，不触碰真实技能目录）
+& "D:\Program Files\Python314\python.exe" -m unittest discover -s tests -t . -v
+```
+
+> 运行 `run.py --sim-root sandbox\demo` 时，只有 `sandbox\demo` 内的模拟目录可写；真实技能目录、客户端配置、项目资料始终只读。
+
+## 界面与功能
+
+| 区域 | 内容 |
+| --- | --- |
+| 左栏树 | 总览（全部技能）、公共库、按 Agent（Codex / DSH / WorkBuddy / Antigravity / Claude Code / 豆包工作）、项目（可手动添加/移除扫描根）、保护项（只读） |
+| 中央表格 | 名称、中文用途/原描述、类型（实体 / 链接 / 原生发现 / 保护项 / 未知）、来源、可见 Agent、健康状态；支持点击表头排序、搜索、状态筛选、F5 刷新 |
+| 右侧详情 | 真实位置、入口类型与链接目标、来源、版本/许可、健康状态与说明、可见 Agent（逻辑可见性）、适配元数据（预留）、关联入口、同名独立副本、已知用途与引用（Codex 使用说明书）、SKILL.md 只读预览 |
+| 操作 | 工具栏按钮、右键菜单、基础拖拽（表格行 → 左侧节点）三套等价入口，统一打开“操作预演”对话框 |
+| 预演对话框 | 展示操作摘要、冲突/警告/提示、逐步执行计划、受影响入口与 Agent、归档清单路径；只有模拟沙箱且无阻塞冲突时“执行”按钮才可用 |
+| 归档与恢复 | 列出每次事务的归档清单，可在模拟沙箱中按事务逆序恢复到原位置 |
+
+健康状态明确标识：**正常、缺失、断链、重名、目标冲突、未知、保护项、越界、同名独立**（同名独立为信息级，不视为重复）。
+
+## 支持的操作（先在预演对话框确认，再在沙箱中执行）
+
+| 操作 | 语义 |
+| --- | --- |
+| 绑定 `bind` | 公共原件 → 支持逐技能链接的 Agent：创建 Junction，**不复制文件**；原生发现客户端（Codex/DSH）给出阻塞说明，不伪造逐技能开关 |
+| 解除入口 `unbind` | 只把链接入口自身移入归档区，**不删除、不修改目标**；断链清理同样适用 |
+| 删除独立原件 `delete_owned` | Agent 自有 / 项目内实体：先列出并归档所有指向它的已登记链接，再归档实体 |
+| 删除公共原件 `delete_public` | 先列出所有链接入口与原生发现 Agent；先归档链接、再归档公共实体；原生发现仅提示逻辑不可见（无链接可删、不改 AGENTS.md/客户端规则）；同名独立副本不受影响 |
+| 提升到公共库 `promote` | Agent 独有实体 → 复制完整原件到暂存区 → 逐文件 SHA256 校验 → 移入公共库 → 归档原实体 → 原位置回填 Junction 指向公共库 |
+| 共享 `share` | Agent → Agent：不移动原件，仅在目标 Agent 目录创建 Junction 指向源原件 |
+| 迁移 `migrate` | Agent → Agent：移动原件到目标 Agent，并在原位置回填 Junction 指向新位置；中断回滚不丢文件 |
+
+**真实环境强制只读**（三重保证，不靠按钮颜色）：
+1. `config/default.json` 的 `policy.allow_real_mutations=false`，`Planner._finalize` 对真实环境计划一律设 `executable=False`；
+2. `Engine.execute/restore` 与 `executor.execute_plan` 对 `environment != "sandbox"` 或缺少 `WriteGuard` 的计划直接抛 `RealWriteForbidden`；
+3. `WriteGuard` 只接受位于隔离模拟根内的路径，拒绝真实技能目录、项目根、项目源码/配置/数据目录、越界路径与越界 Junction 目标。
+
+## 真实环境只读盘点结果（2026-12-30 实扫）
+
+| 指标 | 结果 |
+| --- | --- |
+| 公共库 `~\.agents\skills` | 50 个原件 |
+| Agent | 6 个配置（4 个有目录）：Codex 原生发现 50 + 自有 4 + `.system` 保护项 7；DSH 原生发现 50（自有目录不存在）；WorkBuddy 43 个 Junction；Antigravity 42 个 Junction + 6 个自有实体；Claude Code 目录不存在；豆包工作空目录（待核实） |
+| 项目 | 4 个（示例项目 A 3 入口、示例项目 B 2、示例项目 C 12、示例项目 D 2，共 19 个入口 / 7 个项目技能包） |
+| 汇总 | 技能包 74、入口 271（链接 97、原生发现 100、保护项 7、未知 0）；异常 0；同名独立 12（公共库与 Antigravity 各 6：hyperframes 系列、media-use、reverse-any-video、style-sampling） |
+| 已知用途 | 59 个技能包命中 Codex 使用说明书（仅作参考，不是安装状态真值） |
+| 耗时 | 约 1.3 秒（只读 SKILL.md 头部与文本，不计算全量哈希） |
+
+> 项目还包含实际存在的 `.claude/skills` 入口目录（示例项目 A、示例项目 C），已纳入项目适配并在界面中如实展示。
+
+## 安全边界
+
+- 不修改真实技能目录、客户端配置/规则、系统权限、插件、连接器、账号或业务数据；不执行任何 SKILL.md 指令或技能脚本；不恢复已卸载工具；不推送远程仓库。
+- 扫描不递归跟随 Junction / 符号链接；同名不推断同内容（包身份 = 规范化真实路径）；哈希只在提升/同名冲突判断时按文件计算。
+- 插件缓存、内置 `.system`、历史备份不纳入可写管理；未知/缺失项明确只读。
+- 模拟沙箱只允许创建在项目 `sandbox/` 或系统临时目录内，可随时丢弃。
+
+## 截图
+
+| 文件 | 说明 |
+| --- | --- |
+| [01_real_overview.png](docs/screenshots/01_real_overview.png) | 真实环境总览（74 个技能包） |
+| [02_real_public_detail_demo-skill.png](docs/screenshots/02_real_public_detail_demo-skill.png) | 公共库 + demo-skill 详情与 SKILL.md 预览 |
+| [03_real_workbuddy_links.png](docs/screenshots/03_real_workbuddy_links.png) | WorkBuddy 视图（43 个逐技能 Junction） |
+| [04_real_promote_preview_readonly.png](docs/screenshots/04_real_promote_preview_readonly.png) | 真实环境提升预演（执行按钮强制禁用） |
+| [05_sim_overview.png](docs/screenshots/05_sim_overview.png) | 模拟沙箱总览 |
+| [06_sim_workbuddy_broken_link.png](docs/screenshots/06_sim_workbuddy_broken_link.png) | 沙箱断链识别 |
+| [07_sim_delete_public_plan.png](docs/screenshots/07_sim_delete_public_plan.png) | 沙箱删除公共原件预演（列出受影响 Agent 与原生发现） |
+| [08_sim_after_delete_public.png](docs/screenshots/08_sim_after_delete_public.png) | 沙箱执行 delete_public 后（链接与公共实体均已归档） |
+| [09_sim_archive_dialog.png](docs/screenshots/09_sim_archive_dialog.png) | 归档与恢复对话框 |
+
+## 目录结构
+
+```
+E:\GitHub\SkillDock
+├── run.py                     # 启动入口
+├── config/default.json        # 真实环境路径、Agent 规则、项目扫描根、适配元数据种子
+├── skilldock/
+│   ├── domain/models.py       # 数据模型（Package/SkillEntry/OperationPlan/AdaptationMetadata…）
+│   ├── adapters/              # 公共库 / Agent / 项目目录规则
+│   ├── scanner.py             # 只读扫描与健康分析
+│   ├── metadata.py            # SKILL.md 头部解析、Codex 说明书解析、文本关联
+│   ├── planner.py             # 干运行计划与冲突检查
+│   ├── filesystem.py          # WriteGuard / Transaction / Junction 原语
+│   ├── executor.py            # 沙箱执行、归档清单、恢复
+│   ├── engine.py              # UI/CLI 门面
+│   ├── sandbox.py             # 模拟沙箱种子
+│   ├── cli.py / __main__.py
+│   └── ui/                    # tkinter 界面（app / dialogs / theme；不直接操作文件系统）
+├── tests/                     # unittest 测试（全部临时目录 + 真实 Junction）
+├── scripts/capture_screenshots.py
+├── docs/                      # 架构说明 + 截图
+├── sandbox/                   # 运行时沙箱（gitignore，可丢弃）
+└── data/                      # 运行时扫描导出/项目覆盖层（gitignore）
+```
+
+## 文档
+
+- [PROJECT_STATE.md](PROJECT_STATE.md)：当前状态、已实现/待实现/风险、验证记录
+- [HANDOFF.md](HANDOFF.md)：给 Codex 的接手说明、测试命令与结果、重点文件索引
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)：模块职责、数据模型、操作矩阵、安全模型
+- [AGENTS.md](AGENTS.md)：本仓库开发约束

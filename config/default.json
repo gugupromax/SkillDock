@@ -1,0 +1,185 @@
+{
+  "schema_version": 1,
+  "app_name": "SkillDock",
+  "home": "%USERPROFILE%",
+  "public_library": {
+    "id": "public",
+    "name": "公共库",
+    "path": "%USERPROFILE%\\.agents\\skills",
+    "notes": "公共原件是事实唯一来源；Codex/DSH 原生发现，WorkBuddy/Antigravity 通过逐技能链接读取。"
+  },
+  "agents": [
+    {
+      "id": "codex",
+      "name": "Codex",
+      "skill_dir": "%USERPROFILE%\\.codex\\skills",
+      "discovery": "native_public",
+      "link_support": false,
+      "own_dir": true,
+      "protected_subdirs": [
+        ".system"
+      ],
+      "dir_absent_ok": true,
+      "notes": "原生发现公共库；自有目录可含 .system（保护项）等；原生发现不是 Junction，不能伪造逐技能解绑。"
+    },
+    {
+      "id": "dsh",
+      "name": "DSH",
+      "skill_dir": "%USERPROFILE%\\.dsh\\skills",
+      "discovery": "native_public",
+      "link_support": false,
+      "own_dir": true,
+      "protected_subdirs": [],
+      "dir_absent_ok": true,
+      "notes": "原生发现公共库；自有技能目录不存在时不自动创建。"
+    },
+    {
+      "id": "workbuddy",
+      "name": "WorkBuddy",
+      "skill_dir": "%USERPROFILE%\\.workbuddy\\skills",
+      "discovery": "links",
+      "link_support": true,
+      "own_dir": true,
+      "protected_subdirs": [],
+      "dir_absent_ok": true,
+      "notes": "逐技能 Junction 指向公共库。"
+    },
+    {
+      "id": "antigravity",
+      "name": "Antigravity",
+      "skill_dir": "%USERPROFILE%\\.gemini\\config\\skills",
+      "discovery": "links",
+      "link_support": true,
+      "own_dir": true,
+      "protected_subdirs": [],
+      "dir_absent_ok": true,
+      "notes": "混合模式：逐技能 Junction 指向公共库，另有自有实体；同名不等于重复。"
+    },
+    {
+      "id": "claude_code",
+      "name": "Claude Code",
+      "skill_dir": "%USERPROFILE%\\.claude\\skills",
+      "discovery": "links",
+      "link_support": true,
+      "own_dir": true,
+      "protected_subdirs": [],
+      "dir_absent_ok": true,
+      "notes": "逐技能链接适配已配置；目录不存在时不为其创建目录。"
+    },
+    {
+      "id": "doubao",
+      "name": "豆包工作",
+      "skill_dir": "%USERPROFILE%\\DoubaoWork\\skills",
+      "discovery": "links",
+      "link_support": true,
+      "own_dir": true,
+      "protected_subdirs": [],
+      "dir_absent_ok": true,
+      "needs_verification": true,
+      "notes": "目录存在但为空时标记待核实：目录存在不等于客户端生效入口。"
+    }
+  ],
+  "projects": [
+    {
+      "id": "project-a",
+      "name": "示例项目 A",
+      "root": "E://path//to//project-a",
+      "entry_dirs": [
+        {
+          "agent_id": "codex",
+          "rel_path": ".agents\\skills",
+          "label": ".agents/skills"
+        },
+        {
+          "agent_id": "workbuddy",
+          "rel_path": ".workbuddy\\skills",
+          "label": ".workbuddy/skills"
+        },
+        {
+          "agent_id": "claude_code",
+          "rel_path": ".claude\\skills",
+          "label": ".claude/skills"
+        }
+      ]
+    },
+    {
+      "id": "project-b",
+      "name": "示例项目 B",
+      "root": "E://path//to//project-b",
+      "entry_dirs": [
+        {
+          "agent_id": "codex",
+          "rel_path": ".agents\\skills",
+          "label": ".agents/skills"
+        },
+        {
+          "agent_id": "workbuddy",
+          "rel_path": ".workbuddy\\skills",
+          "label": ".workbuddy/skills"
+        }
+      ]
+    }
+  ],
+  "references": {
+    "codex_guide": "%USERPROFILE%\\.codex-guide.md"
+  },
+  "policy": {
+    "real_environment": "read_only_preview",
+    "allow_real_mutations": false,
+    "note": "真实环境只读盘点与预演。仅当以 --sim-root 指向隔离模拟根（如项目 sandbox 目录）时才允许执行写入。"
+  },
+  "adaptation": [
+    {
+      "skill": "browser-skill",
+      "agent": "*",
+      "support": "partial",
+      "tool_constraints": [
+        "依赖本机 bsk CLI 与浏览器扩展连接"
+      ],
+      "notes": "技能文件可共享，但浏览器连接需各客户端独立会话；不自动验证扩展连接。",
+      "future_adaptation": "后续可为各 Agent 生成独立适配说明，不修改公共原件。"
+    },
+    {
+      "skill": "hyperframes",
+      "agent": "*",
+      "support": "partial",
+      "tool_constraints": [
+        "需要 Node 运行包内脚本",
+        "首次运行可能下载组件并发送使用记录"
+      ],
+      "notes": "文件可见不等于依赖已就绪；运行前需检查 Node 与组件。",
+      "future_adaptation": "预留派生适配包：注明跳过使用记录或固定版本约束。"
+    },
+    {
+      "skill": "hyperframes-cli",
+      "agent": "*",
+      "support": "partial",
+      "tool_constraints": [
+        "需要 Node 运行包内脚本"
+      ],
+      "notes": "与 hyperframes 共用包内 CLI 脚本。",
+      "future_adaptation": ""
+    },
+    {
+      "skill": "impeccable",
+      "agent": "*",
+      "support": "partial",
+      "tool_constraints": [
+        "部分流程依赖配套引擎 0.1.18 与 Node 缓存"
+      ],
+      "notes": "官方检测器与引擎缓存在技能原件之外。",
+      "future_adaptation": ""
+    },
+    {
+      "skill": "office-local",
+      "agent": "*",
+      "support": "partial",
+      "tool_constraints": [
+        "依赖本机 OfficeCLI 或宿主工具"
+      ],
+      "notes": "按目标与已有工具选择，不随技能复制依赖。",
+      "future_adaptation": ""
+    }
+  ],
+  "_comment": "脱敏示例配置：本机真实项目路径/说明书路径请写到同目录 local.json（已 gitignore），会覆盖这里。"
+}

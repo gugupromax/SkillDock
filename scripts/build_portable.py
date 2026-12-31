@@ -9,6 +9,7 @@
 """
 from __future__ import annotations
 
+import argparse
 import hashlib
 import os
 import shutil
@@ -31,9 +32,14 @@ def sha256_file(path: str) -> str:
     return h.hexdigest()
 
 
-def main() -> int:
-    dist = os.path.join(ROOT, "dist")
-    work = os.path.join(ROOT, "build", "work")
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="构建 SkillDock Windows 便携版")
+    parser.add_argument("--out", default="", help="输出目录（默认 dist/；候选版指定独立目录，不覆盖现有产物）")
+    parser.add_argument("--label", default="", help="候选版标签，追加到 zip 文件名和工作目录名")
+    args = parser.parse_args(argv)
+    suffix = f"-{args.label}" if args.label else ""
+    dist = os.path.abspath(args.out) if args.out else os.path.join(ROOT, "dist")
+    work = os.path.join(ROOT, "build", "work" + suffix)
     spec_dir = os.path.join(ROOT, "build")
     app_dir = os.path.join(dist, "SkillDock")
     for p in (app_dir, work):
@@ -71,7 +77,7 @@ def main() -> int:
         print("未生成可执行文件：", exe)
         return 2
 
-    zip_name = f"SkillDock-{__version__}-win64-portable.zip"
+    zip_name = f"SkillDock-{__version__}{suffix}-win64-portable.zip"
     zip_path = os.path.join(dist, zip_name)
     if os.path.isfile(zip_path):
         os.remove(zip_path)

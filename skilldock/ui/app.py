@@ -766,16 +766,22 @@ class SkillDockApp:
         if key != self.current_scope:
             self.select_scope(key)
 
+    def _reload_rows(self) -> None:
+        """按当前范围重新取行：项目范围需保持分组（与展开开关一致），不能退回原始入口行。"""
+        if self.current_scope.startswith("project:"):
+            self._all_rows = self.engine.project_rows(self.current_scope, self.expand_entries.get())
+        else:
+            self._all_rows = self.engine.rows(self.current_scope)
+
     def select_scope(self, key: str) -> None:
         if key not in self._scope_meta and key != "overview":
             key = "overview"
         self.current_scope = key
         if key.startswith("project:"):
             self.entries_toggle.pack(side="right")
-            self._all_rows = self.engine.project_rows(key, self.expand_entries.get())
         else:
             self.entries_toggle.pack_forget()
-            self._all_rows = self.engine.rows(key)
+        self._reload_rows()
         meta = self._scope_meta.get(key, {"label": "总览", "note": ""})
         self.center_title.configure(text="全部技能" if key=="overview" else meta["label"].rsplit("（",1)[0])
         note = meta.get("note") or ""
@@ -916,7 +922,7 @@ class SkillDockApp:
             return TagDialog(self, rows)
 
     def _tags_saved(self, count):
-        self._all_rows = self.engine.rows(self.current_scope)
+        self._reload_rows()
         self._populate_table()
         self._update_status(f"已更新 {count} 个技能的标签")
 

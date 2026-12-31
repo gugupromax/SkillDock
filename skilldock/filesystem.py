@@ -340,14 +340,27 @@ class Transaction:
         os.unlink(self.guard.check(pending))
         os.rmdir(self.guard.check(root))
 
+    def _clean_trash(self) -> None:
+        """提交后清理本次事务自己的临时回收目录（<事务目录>/trash）。
+
+        只删除本事务在归档目录内的 trash；归档项、清单、链接目标与技能原件都不在这里。
+        hashing.remove_tree 不跟随 Junction / 符号链接：遇到链接只移除链接入口自身。
+        清理失败只记录日志，不回滚已提交的操作，也不影响后续恢复。
+        """
+        if not self.trash_dir or not paths.is_dir(self.trash_dir):
+            return
+        trash = paths.norm_path(self.trash_dir)
+        if not paths.same_path(os.path.dirname(trash), self.txn_dir):
+            self.log.append(f"操作已完成，跳过清理：暂存回收目录不在当前事务内 {trash}")
+            return
+        try:
+            hashing.remove_tree(trash)
+        except (OSError, RuntimeError, ValueError) as exc:
+            self.log.append(f"操作已完成，暂存清理失败：{exc}")
+
     def commit(self) -> None:
         """提交：删除事务 trash 中的内容；归档内容保留以便恢复。"""
-        if self.guard.environment == "sandbox" and self.trash_dir and os.path.isdir(self.trash_dir):
-            # The manifest is already committed. Never undo against partly deleted trash.
-            try:
-                hashing.remove_tree(self.trash_dir)
-            except OSError as exc:
-                self.log.append(f"操作已完成，暂存清理失败：{exc}")
+        self._clean_trash()
         self.undo_stack.clear()
         for temp, digest, parents in self.project_trash:
             try:

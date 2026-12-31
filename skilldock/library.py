@@ -189,29 +189,32 @@ class Library:
                 and (paths.canon(p.canonical_path) in hidden) == ignored}
 
     def ignore(self, package, ignored):
-        if not self.engine.guard or self.project or package not in self.candidates(not ignored).values():
+        if not self.engine.guard or self.project:
             raise GuardError("请重新选择客户端独立原件")
-        if self.cfg.is_sandbox:
-            self.engine.guard.check(str(self.pointer), follow_final=False)
-        else:
-            from .config import data_root
-            if not paths.same_path(self.pointer.parent, data_root()):
-                raise GuardError("偏好路径无效")
-        settings = read_json(self.pointer, {})
-        values = set(settings.get("ignored", []))
-        (values.add if ignored else values.discard)(paths.canon(package.canonical_path))
-        settings["ignored"] = sorted(values)
-        token = uuid.uuid4().hex
-        root = self.pointer.parent
-        guard = LibraryGuard(self.engine.guard, [root, root / token, self.pointer,
-                              self.pointer.with_name(self.pointer.name + "." + token)])
-        txn = LibraryTransaction(guard, str(root), token)
-        try:
-            txn.save(self.pointer, settings)
-            txn.commit()
-        except Exception:
-            txn.rollback()
-            raise
+        with (self.engine.guard.exclusive() if self.engine.managing else nullcontext()):
+            if package not in self.candidates(not ignored).values():
+                raise GuardError("请重新选择客户端独立原件")
+            if self.cfg.is_sandbox:
+                self.engine.guard.check(str(self.pointer), follow_final=False)
+            else:
+                from .config import data_root
+                if not paths.same_path(self.pointer.parent, data_root()):
+                    raise GuardError("偏好路径无效")
+            settings = read_json(self.pointer, {})
+            values = set(settings.get("ignored", []))
+            (values.add if ignored else values.discard)(paths.canon(package.canonical_path))
+            settings["ignored"] = sorted(values)
+            token = uuid.uuid4().hex
+            root = self.pointer.parent
+            guard = LibraryGuard(self.engine.guard, [root, root / token, self.pointer,
+                                  self.pointer.with_name(self.pointer.name + "." + token)])
+            txn = LibraryTransaction(guard, str(root), token)
+            try:
+                txn.save(self.pointer, settings)
+                txn.commit()
+            except Exception:
+                txn.rollback()
+                raise
 
     def restore_independent(self, name):
         """Return a verified adopted client original, retaining the library copy as backup."""

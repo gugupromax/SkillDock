@@ -234,12 +234,17 @@ def find_guide_usage(guide: dict[str, GuideEntry], name: str, declared_name: str
 DECLARED_DEP_KEYS = ("dependencies", "requires", "related_skills", "subskills", "depends_on")
 
 
-def reference_pattern(names: dict[str, str]) -> re.Pattern | None:
-    keys = sorted((k for k in names if len(k) >= 3), key=len, reverse=True)
+def _name_pattern(names, min_len: int = 1) -> re.Pattern | None:
+    """把已知技能名编译成带边界的正则：长名优先，避免短名吞掉长名。"""
+    keys = sorted((k for k in names if len(k) >= min_len), key=len, reverse=True)
     if not keys:
         return None
     return re.compile(r"(?<![A-Za-z0-9_-])(?:" + "|".join(map(re.escape, keys))
                       + r")(?![A-Za-z0-9_-])", re.IGNORECASE)
+
+
+def reference_pattern(names: dict[str, str]) -> re.Pattern | None:
+    return _name_pattern(names, 3)
 
 
 def detect_references(
@@ -257,6 +262,7 @@ def detect_references(
     refs: dict[str, dict[str, Any]] = {}
     self_key = self_name.casefold()
     if extra:
+        declared = _name_pattern(known_names)
         for key in DECLARED_DEP_KEYS:
             val = extra.get(key)
             if not val:
@@ -264,13 +270,17 @@ def detect_references(
             items = val if isinstance(val, (list, tuple)) else [val]
             for item in items:
                 s = _clean_scalar(item)
-                for known_key, display in known_names.items():
-                    if known_key == self_key:
+                if not declared or not s:
+                    continue
+                # 按完整词元匹配：hyperframes-cli 不能被当成 hyperframes。
+                for match in declared.finditer(s):
+                    known_key = match.group().casefold()
+                    if known_key == self_key or known_key not in known_names:
                         continue
-                    if known_key and known_key in s.casefold():
-                        ref = refs.setdefault(display, {"skill": display, "kind": "declared", "detail": f"frontmatter `{key}` 声明"})
-                        if ref["kind"] != "declared":
-                            ref["kind"] = "declared"
+                    display = known_names[known_key]
+                    ref = refs.setdefault(display, {"skill": display, "kind": "declared", "detail": f"frontmatter `{key}` 声明"})
+                    if ref["kind"] != "declared":
+                        ref["kind"] = "declared"
     body = text[:REF_SCAN_CHARS]
     pattern = pattern or reference_pattern(known_names)
     if pattern:

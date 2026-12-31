@@ -7,6 +7,7 @@ from __future__ import annotations
 import copy
 import json
 import os
+from contextlib import nullcontext
 from typing import Any
 
 from . import paths
@@ -614,6 +615,12 @@ class Engine:
                 return project
         return self.add_project(folder)
 
+    def _config_lock(self):
+        """项目覆盖层读改写用现有操作锁串行化（仅真实管理模式有锁；沙箱/只读用空上下文）。"""
+        if self.managing and self.guard is not None:
+            return self.guard.exclusive()
+        return nullcontext()
+
     def add_project(self, root: str, name: str | None = None) -> Any:
         root_p = paths.norm_path(root)
         if not paths.is_dir(root_p):
@@ -622,10 +629,15 @@ class Engine:
             if paths.same_path(p.root, root_p):
                 raise ValueError(f"该目录已在项目列表中：{p.name}")
         pid = make_user_project_id(root_p)
-        overlay = copy.deepcopy(self.overlay)
-        overlay.setdefault("added", []).append({"id": pid, "name": name or os.path.basename(root_p) or pid, "root": root_p})
-        overlay["hidden"] = [h for h in overlay.get("hidden", []) if h != pid]
-        save_overlay(self.cfg.overlay_path, overlay)
+        with self._config_lock():
+            # 重新读取磁盘上的覆盖层：另一窗口刚写入的项目不能被本窗口的旧快照覆盖。
+            overlay = load_overlay(self.cfg.overlay_path)
+            for item in overlay.get("added", []):
+                if item.get("id") == pid or (item.get("root") and paths.same_path(item["root"], root_p)):
+                    raise ValueError(f"该目录已在项目列表中：{item.get('name') or pid}")
+            overlay.setdefault("added", []).append({"id": pid, "name": name or os.path.basename(root_p) or pid, "root": root_p})
+            overlay["hidden"] = [h for h in overlay.get("hidden", []) if h != pid]
+            save_overlay(self.cfg.overlay_path, overlay)
         self.overlay = overlay
         apply_overlay(self.cfg, self.overlay)
         self.refresh()
@@ -635,13 +647,16 @@ class Engine:
         proj = self.cfg.project(project_id)
         if proj is None:
             raise ValueError(f"未找到项目：{project_id}")
-        if proj.builtin:
-            hidden = self.overlay.setdefault("hidden", [])
-            if project_id not in hidden:
-                hidden.append(project_id)
-        else:
-            self.overlay["added"] = [a for a in self.overlay.get("added", []) if a.get("id") != project_id]
-        save_overlay(self.cfg.overlay_path, self.overlay)
+        with self._config_lock():
+            overlay = load_overlay(self.cfg.overlay_path)
+            if proj.builtin:
+                hidden = overlay.setdefault("hidden", [])
+                if project_id not in hidden:
+                    hidden.append(project_id)
+            else:
+                overlay["added"] = [a for a in overlay.get("added", []) if a.get("id") != project_id]
+            save_overlay(self.cfg.overlay_path, overlay)
+        self.overlay = overlay
         self.cfg.projects = [p for p in self.cfg.projects if p.id != project_id]
         self.refresh()
 

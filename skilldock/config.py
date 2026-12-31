@@ -7,6 +7,7 @@ import json
 import os
 import re
 import sys
+import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -336,10 +337,18 @@ def save_overlay(overlay_path: str, overlay: dict[str, Any]) -> None:
     if not overlay_path:
         return
     os.makedirs(os.path.dirname(overlay_path), exist_ok=True)
-    tmp = overlay_path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as fh:
-        json.dump(overlay, fh, ensure_ascii=False, indent=2)
-    os.replace(tmp, overlay_path)
+    # 唯一临时文件 + os.replace：并发写不会互相踩同一个 .tmp，也不会读到半截 JSON。
+    tmp = f"{overlay_path}.{os.getpid()}.{uuid.uuid4().hex[:8]}.tmp"
+    try:
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump(overlay, fh, ensure_ascii=False, indent=2)
+        os.replace(tmp, overlay_path)
+    finally:
+        if os.path.exists(tmp):
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
 
 
 def apply_overlay(cfg: AppConfig, overlay: dict[str, Any]) -> AppConfig:

@@ -42,7 +42,8 @@ cd E:\GitHub\SkillDock
 - **统一范围**：左树、中央表格（表头/行/选中/奇数行/健康色）、右侧详情与预览、搜索框与筛选下拉（含下拉列表配色）、自绘右键菜单 `ThemedMenu`（Windows 原生 `tk.Menu` 会忽略颜色）、顶栏与按钮、预演对话框、归档与恢复对话框、Agent 选择与共享/迁移选择对话框、状态栏。所有控件颜色只取自 `skilldock/ui/theme.py` 的 `PALETTE` 语义 token（两套主题 key 完全一致，测试校验对比度）。
 - **切换实现**：沿用 tkinter/ttk，不重写架构。切换时更新共享调色板并重建主窗口容器（保留当前范围、搜索词、状态筛选、排序、选中行），随后重新套用 ttk 样式；对话框在下次打开时使用当前主题。
 - 系统原生的 `messagebox` / 文件夹选择框由 Windows 绘制，不随应用主题变色（已知限制）。
-- 深色主题已通过 4 项真实 Tk GUI 测试（浅/深控件颜色、ttk Style、顶栏按钮真实切换、切换后范围/搜索/筛选/选中行保持、偏好重启、预演/归档/选择对话框与 ThemedMenu 配色）；深色截图 `dark_01~dark_09` 因当前环境禁止屏幕抓取（截图脚本被安全策略拦截）尚未生成，可在允许截屏的桌面运行 `scripts\capture_screenshots.py --dark` 生成。
+- 模拟测试：`tests/test_sandbox_regression.py`（9 项，种子沙箱 + 真实 Junction 全流程 + 回滚快照比对）与 `scripts/run_sandbox_drill.py`（8 步可视化演练，默认结束时重置干净沙箱）；完整套件 117 项。
+- 深色主题已通过 7 项真实 Tk GUI 测试（浅/深控件颜色、ttk Style、顶栏按钮真实切换、切换后范围/搜索/筛选/选中行保持、偏好重启、预演/归档/选择对话框与 ThemedMenu 配色）；深色截图 `dark_01~dark_09` 因当前环境禁止屏幕抓取（截图脚本被安全策略拦截）尚未生成，可在允许截屏的桌面运行 `scripts\capture_screenshots.py --dark` 生成。
 
 ## 界面与功能
 

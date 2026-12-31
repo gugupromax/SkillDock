@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import os
+import tempfile
 import tkinter as tk
 from tkinter import ttk
 import unittest
@@ -214,6 +215,76 @@ class ThemeGuiTests(SandboxFixture):
         menu.destroy()
         self.tk_root.update()
 
+    def _matrix(self) -> dict[tuple, list[str]]:
+        """遍历 范围 x 状态筛选 x 搜索 x 排序，记录每个组合下的行名称序列。"""
+        out: dict[tuple, list[str]] = {}
+        for scope in ("overview", "public", "agent:workbuddy", "project:proj-alpha"):
+            self.app.select_scope(scope)
+            for code in ("all", "issues", "broken_link", "protected"):
+                self.app.set_status_filter(code)
+                for q in ("", "alpha"):
+                    self.app.set_search(q)
+                    for col, rev in (("name", False), ("name", True), ("health", False)):
+                        self.app.sort_column, self.app.sort_reverse = col, rev
+                        self.app._populate_table()
+                        names = [self.app._row_by_iid[i].name for i in self.app.table.get_children()]
+                        out[(scope, code, q, col, rev)] = names
+        return out
+
+    def test_theme_matrix_scopes_filters_sort_same_in_both_themes(self) -> None:
+        self.project_skill("proj-alpha", "proj-skill")
+        self.app._on_refresh()  # 新加的项目技能需重新扫描
+        self.tk_root.update()
+
+        self.app.apply_theme_mode("light", persist=False)
+        self.tk_root.update()
+        light = self._matrix()
+        self.tk_root.update()
+
+        self.app.apply_theme_mode("dark", persist=False)
+        self.tk_root.update()
+        dark = self._matrix()
+        self.tk_root.update()
+
+        self.assertEqual(set(light), set(dark))
+        for key, names in light.items():
+            self.assertEqual(dark[key], names, f"主题切换改变了筛选/排序结果：{key}")
+        # 有数据的组合至少要存在，避免测试退化成空集
+        self.assertTrue(any(n for n in light.values()), "矩阵中所有组合都为空，测试无效")
+        self.assertTrue(light[("public", "all", "", "name", False)], "公共库应有技能行")
+        self.assertTrue(light[("project:proj-alpha", "all", "", "name", False)], "项目范围应有项目技能行")
+
+        # 深色下当前界面颜色全部来自深色调色板，且 ttk 样式为深色
+        self._assert_colors_within(self.app.container, DARK_PALETTE, "深色矩阵结束状态")
+        self._assert_ttk_dark()
+
+    def test_toggle_keeps_filter_sort_and_selection(self) -> None:
+        self.app.select_scope("overview")
+        self.app.set_status_filter("all")
+        self.app.set_search("")
+        self.app.sort_column, self.app.sort_reverse = "name", True
+        self.app._populate_table()
+        self.tk_root.update()
+        children = self.app.table.get_children()
+        self.assertGreater(len(children), 0)
+        first = children[0]
+        self.app.table.selection_set(first)
+        self.app.table.focus(first)
+        self.app._on_table_select()
+        sel_key = self.app._selected_row.key
+
+        self.app.toggle_theme()
+        self.tk_root.update()
+        self.tk_root.update_idletasks()
+        self.tk_root.update()
+        self.assertEqual(self.app.theme_mode, "dark")
+        self.assertEqual(self.app.status_filter, "all")
+        self.assertEqual((self.app.sort_column, self.app.sort_reverse), ("name", True))
+        after = [self.app._row_by_iid[i].name for i in self.app.table.get_children()]
+        expected = [self.app._row_by_iid[i].name for i in children]
+        self.assertEqual(after, expected, "切换主题后排序结果不一致")
+        self.assertEqual(self.app._selected_row.key, sel_key)
+
     def test_saved_dark_preference_is_applied_on_next_start(self) -> None:
         self.app.apply_theme_mode("dark", persist=True)
         self.tk_root.update()
@@ -228,6 +299,45 @@ class ThemeGuiTests(SandboxFixture):
             if app2._sash_after_id:
                 root2.after_cancel(app2._sash_after_id)
             root2.destroy()
+
+
+class RealEnvironmentDarkGuiTests(unittest.TestCase):
+    """真实环境（只读）下的深色界面冒烟：只读取扫描结果，偏好写入临时路径，不写真实 data 目录。"""
+
+    def test_real_scan_in_dark_theme_stays_readonly(self) -> None:
+        from skilldock.ui.app import enable_dpi_awareness
+
+        enable_dpi_awareness()
+        real_cfg = load_config()
+        real_pref = os.path.join(real_cfg.data_dir or ".", prefs.PREFERENCES_FILENAME)
+        existed_before = os.path.exists(real_pref)
+        with tempfile.TemporaryDirectory(prefix="skilldock-realpref-") as td:
+            pref = os.path.join(td, "ui_preferences.json")
+            root = tk.Tk()
+            root.withdraw()
+            set_theme("light")
+            app = SkillDockApp(root, Engine(real_cfg), theme="dark", preferences_path=pref)
+            root.update()
+            try:
+                self.assertEqual(app.theme_mode, "dark")
+                self.assertFalse(app.engine.is_sandbox)
+                self.assertTrue(len(app.engine.rows("overview")) > 0, "真实环境应有技能行")
+                # 只读保护：真实环境预演不可执行
+                row = app.engine.rows("public")[0]
+                plan = app.engine.plan(OperationRequest(op="bind", package_id=row.package_id, agent_id="codex"))
+                self.assertFalse(plan.executable, "真实环境预演必须不可执行")
+                allowed = {_norm_color(v) for v in DARK_PALETTE.values() if isinstance(v, str) and v.startswith("#")}
+                bad = [(w, c) for w, c in _widget_bg_colors(app.container) if c not in allowed]
+                self.assertEqual(bad, [], f"真实环境深色界面存在非主题色：{bad[:8]}")
+                self.assertEqual(prefs.load_theme_preference(pref), "dark")
+            finally:
+                try:
+                    if app._sash_after_id:
+                        root.after_cancel(app._sash_after_id)
+                except Exception:
+                    pass
+                root.destroy()
+        self.assertEqual(os.path.exists(real_pref), existed_before, "不得创建真实 data/ui_preferences.json")
 
 
 if __name__ == "__main__":

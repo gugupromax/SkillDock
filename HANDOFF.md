@@ -52,17 +52,19 @@ git log --oneline -5
 - 2026-12-30（0.1.0 首次交付，完整套件含 GUI）：`Ran 83 tests in 41.052s — OK`
 - 2026-12-31（深色模式增量；屏幕被占用时先跑非 GUI）：`Ran 97 tests in 29.450s — OK`
 - 2026-12-31（屏幕空闲后完整套件，含全部 GUI）：`Ran 105 tests in 24.446s — OK`（97 非 GUI + `test_gui` 4 + `test_theme_gui` 4）
+- 2026-12-31（补模拟测试后完整套件）：`Ran 117 tests in 28.752s — OK`（`test_sandbox_regression` 9 + `test_theme_gui` 7 + `test_gui` 4 + 其余 97）
   - 命令：`& "D://Program Files//Python314//python.exe" -m unittest tests.test_theme tests.test_paths_metadata tests.test_scanner tests.test_planner tests.test_executor tests.test_engine tests.test_cli`
   - 其中 `tests/test_theme.py` 18 项（调色板 key/对比度/深色设计特征/偏好读写/`apply_theme` 假样式记录器/UI 静态一致性）
   - `tests/test_gui.py` 4 项在屏幕占用时未运行；屏幕空闲后已与 `test_theme_gui` 4 项一起通过（见上一条）
 
-当前完整套件共 **105** 项（97 非 GUI + 8 GUI）；`python -m unittest discover -s tests -t .` 全部通过。
+当前完整套件共 **117** 项（106 非 GUI + 11 GUI）；`python -m unittest discover -s tests -t .` 全部通过。
 
 分模块（`unittest discover` 默认按文件名排序）：
 
 | 模块 | 用例数 | 关键断言 |
 | --- | --- | --- |
-| `tests/test_theme_gui.py` | 4 | 真实 Tk：浅/深控件颜色与 ttk Style、顶栏按钮真实切换、切换后范围/搜索/筛选/选中行保持、偏好重启、预演/归档/Agent 选择/共享迁移对话框与 ThemedMenu 配色（全部沙箱 + 临时偏好） |
+| `tests/test_theme_gui.py` | 7 | 真实 Tk：浅/深控件颜色与 ttk Style、顶栏按钮真实切换、切换后范围/搜索/筛选/选中行保持、偏好重启、预演/归档/Agent 选择/共享迁移对话框与 ThemedMenu 配色、**主题矩阵（4 范围 × 4 状态筛选 × 2 搜索 × 3 排序 = 96 组合在浅/深下结果一致）**、**切换保留筛选+排序+选中**、**真实环境深色只读冒烟（预演不可执行、不写真实 data 偏好）** |
+| `tests/test_sandbox_regression.py` | 9 | 种子沙箱（真实 Junction）全流程回归：bind 回滚/解绑快照一致、断链解除可回滚、delete_public 清理全部引用并恢复、promote 哈希+回填+恢复、share/migrate 冲突与恢复、delete_owned 恢复、归档状态流转、**演练期间真实技能目录只读**；每步都校验“除种子 broken-demo 外无新断链/越界链接”及恢复后目录快照逐项相同 |
 | `tests/test_theme.py` | 18 | 浅/深调色板 key 一致与合法十六进制；共享字典原地更新；深色为深灰背景 + 青绿强调 + 琥珀提示且非反相；30+ 组前景/背景对比度；偏好保存/读取/损坏回退/优先级/沙箱与真实路径；假 `ttk.Style` 记录器验证 `apply_theme` 对 Treeview/表头/按钮/Accent/Entry/Combobox/滚动条/下拉列表/菜单选项的深浅配置；UI 文件无硬编码颜色、token 引用全部存在、主题切换钩子与 `--theme` 存在 |
 | `tests/test_cli.py` | 3 | `--scan-only --json` 输出与 JSON 结构；`--seed-sandbox` + `--sim-root --scan-only/--archive`；未初始化提示 |
 | `tests/test_engine.py` | 8 | 行/筛选/详情/预览/适配元数据；项目覆盖层添加/移除/持久化且技能文件快照不变；归档记录与恢复状态；沙箱种子统计与 reset |
@@ -109,6 +111,7 @@ git log --oneline -5
 | `skilldock/ui/widgets.py` | 145 | `ThemedMenu` 自绘主题化弹出菜单（Toplevel + Label，支持 `add_command/add_separator/index/tk_popup/Esc/点击外部关闭`） |
 | `tests/test_theme.py` | 400 | 主题调色板/对比度/深色设计特征/偏好持久化/`apply_theme` 假样式验证/UI 静态一致性（纯 Python，不创建窗口） |
 | `tests/helpers.py` | 163 | `SandboxFixture`（临时沙箱、造技能/Junction/断链、快照对比、`assert_no_dangling_links`） |
+| `scripts/run_sandbox_drill.py` | 126 | 在 `sandbox/demo` 上跑 8 步演练（bind/unbind/promote/share/migrate/delete_owned/delete_public/冲突阻断），每步执行→校验→回滚，打印变更项/断链/回滚一致表，默认结束重置干净种子 |
 | `scripts/capture_screenshots.py` | 181 | 实际启动真实/沙箱界面并抓屏（DPI aware，只抓窗口区域）；沙箱内演示 delete_public 后截图；`--dark` 追加深色 `dark_01~dark_09`（使用临时偏好文件，不读写真实 data 偏好）；**本轮截图命令被环境安全策略拦截，未生成深色截图** |
 | `docs/screenshots/` | — | 9 张浅色运行截图（真实 4 + 沙箱 5，2026-12-30）；深色截图待屏幕空闲时用 `--dark` 生成（未验项） |
 | `DEVELOPMENT_PLAN.md` | 62 | 原始任务书（保留，不改） |
@@ -154,7 +157,24 @@ git log --oneline -5
 2. 人工视觉观感（非程序断言）：顶栏/树/表格/详情/预览/搜索框/筛选下拉/按钮/状态栏/预演弹窗/归档弹窗在深色下的实际观感与舒适度；颜色值、ttk Style、切换、对话框与菜单配色已由 `tests/test_theme_gui.py` 4 项真实 Tk 测试验证。
 3. 真实环境 `data/ui_preferences.json` 的实际落盘/重启恢复：仅用临时沙箱偏好路径测试覆盖（真实环境未写入任何偏好文件）。
 4. 系统原生 `messagebox` / `askdirectory` 仍由 Windows 绘制，不随主题变色（已知限制）。
-5. 验收命令（允许截屏的桌面）：`python -m unittest discover -s tests -t . -v`（应 105 项通过）→ `python run.py --theme dark` 人工看深色与切换 → `python scripts/capture_screenshots.py --dark` 生成深色截图 → `python run.py --seed-sandbox sandbox\demo --reset` 恢复干净沙箱。
+5. 验收命令（允许截屏的桌面）：`python -m unittest discover -s tests -t . -v`（应 117 项通过）→ `python run.py --theme dark` 人工看深色与切换 → `python scripts/capture_screenshots.py --dark` 生成深色截图 → `python run.py --seed-sandbox sandbox\demo --reset` 恢复干净沙箱。
+
+### 5.2 模拟测试补强（2026-12-31，仅测试与演练脚本，无产品代码改动）
+
+**背景**：屏幕空闲但环境安全策略仍拦截屏幕抓取，深色截图做不了；因此先补“不依赖截屏”的验证。
+
+**新增**
+- `tests/test_sandbox_regression.py`（9 项）：用 `seed_sandbox` 在系统临时目录生成带真实 Windows Junction 的完整种子环境，跑完整操作链并校验三类不变量——①结果正确（链接/原件/哈希）；②无副作用残留（除种子 `broken-demo` 外不产生新断链、不产生越界链接）；③恢复事务后目录快照（路径/类型/链接目标/SHA256）与操作前逐项一致。另有一项直接对比真实环境公共库 + 各 Agent 技能目录的列表与链接目标，证明演练期间真实目录零变化。
+- `tests/test_theme_gui.py` 新增 3 项：主题矩阵（4 范围 × 4 状态筛选 × 2 搜索 × 3 排序，共 96 组合，浅/深结果与排序完全一致且深色结束态颜色/风格合法）、切换主题保留筛选+排序+选中行、真实环境深色只读冒烟（只读扫描、预演不可执行、不改写真实 `data/ui_preferences.json`，偏好写临时路径）。
+- `scripts/run_sandbox_drill.py`：8 步可重复演练脚本（bind → unbind 断链 → promote → share → migrate → delete_owned → delete_public → 冲突阻断），每步执行后校验、再回滚校验，打印表格；默认结尾把沙箱重置为干净种子。
+
+**验证结果**
+- 完整套件：`Ran 117 tests in 28.752s — OK`（`test_cli` 3 / `test_engine` 8 / `test_executor` 17 / `test_gui` 4 / `test_paths_metadata` 14 / `test_planner` 24 / `test_sandbox_regression` 9 / `test_scanner` 13 / `test_theme` 18 / `test_theme_gui` 7）。
+- 演练脚本：8 步全部 `OK`（变更项 1/1/4/1/4/2/8/—，断链数每步回到种子值 1，冲突阻断 `bind alpha2 -> dsh` 正确阻断）；演练后 `sandbox/demo` 已重置为干净种子。
+- 真实环境只读扫描仍为：公共库 50 / 技能包 74 / 入口 271 / 异常 0 / 同名独立 12；`data/` 未被创建。
+- 未改任何产品代码（`skilldock/` 无改动），只读保护未受影响。
+
+**仍未验（与 5.1 相同，受环境安全策略限制）**：深色截图 `dark_01~dark_09` 未生成；人工视觉观感未确认。
 
 ## 6. 建议 Codex 接手后的第一批动作
 
@@ -170,7 +190,7 @@ git log --oneline -5
 - 真实目录写入验收：**未做**（按计划本阶段强制禁用；所有真实操作仅预演）。
 - 符号链接**创建**：**未验证**（本机无权限，WinError 1314）；Junction 创建/移动/删除为真实操作测试；符号链接**读取**已由真实项目 `.claude/skills` 链接覆盖。
 - 拖拽：实现基础交互，但**未做自动化鼠标事件测试**；右键与按钮为等价入口并已测试。2026-12-31 因屏幕占用未复跑 `test_gui.py`，拖拽与菜单在深色下的实机行为同属未验项。
-- 深色模式：`tests/test_theme_gui.py` 4 项真实 Tk 测试已通过（浅/深控件颜色与 ttk Style、顶栏按钮真实切换、状态保持、偏好重启、预演/归档/Agent 选择/共享迁移对话框与 ThemedMenu 配色）；完整套件 105 项通过。**仍未验**：深色截图 `dark_01~dark_09` 因环境安全策略拦截屏幕抓取未生成；人工视觉观感未确认；真实环境 `data/ui_preferences.json` 落盘/重启恢复仅临时路径覆盖；系统原生 `messagebox`/`filedialog` 不随主题变色。空闲验收步骤见 §5.1。
+- 深色模式：`tests/test_theme_gui.py` 7 项真实 Tk 测试已通过（浅/深控件颜色与 ttk Style、顶栏按钮真实切换、状态保持、偏好重启、预演/归档/Agent 选择/共享迁移对话框与 ThemedMenu 配色、主题矩阵、真实环境深色只读冒烟）；完整套件 117 项通过。**仍未验**：深色截图 `dark_01~dark_09` 因环境安全策略拦截屏幕抓取未生成；人工视觉观感未确认；真实环境 `data/ui_preferences.json` 落盘/重启恢复仅临时路径覆盖；系统原生 `messagebox`/`filedialog` 不随主题变色。空闲验收步骤见 §5.1。
 - 进程被强杀时的崩溃恢复：**未实现**（进程内异常已事务回滚，测试逐步注入验证）。
 - 真实环境归档/恢复：UI 只读展示（`archive_dir = data/archive` 在真实环境不会产生记录）；恢复只在沙箱可用。
 - UI 细节：表头排序为简单切换；搜索为不区分大小写的子串匹配；长文本以 `char` 换行；系统原生 `messagebox`/`filedialog` 不随主题变色；仅中文。

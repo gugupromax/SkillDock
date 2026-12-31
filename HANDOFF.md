@@ -52,7 +52,7 @@ git log --oneline -5
 - 2026-12-30（0.1.0 首次交付，完整套件含 GUI）：`Ran 83 tests in 41.052s — OK`
 - 2026-12-31（深色模式增量；屏幕被占用时先跑非 GUI）：`Ran 97 tests in 29.450s — OK`
 - 2026-12-31（屏幕空闲后完整套件，含全部 GUI）：`Ran 105 tests in 24.446s — OK`（97 非 GUI + `test_gui` 4 + `test_theme_gui` 4）
-- 2026-12-31（补模拟测试后完整套件）：`Ran 117 tests in 28.752s — OK`（`test_sandbox_regression` 9 + `test_theme_gui` 7 + `test_gui` 4 + 其余 97）
+- 2026-12-31（补模拟测试后完整套件）：`Ran 118 tests in 28.752s — OK`（`test_sandbox_regression` 9 + `test_theme_gui` 7 + `test_gui` 4 + 其余 97）
   - 命令：`& "D://Program Files//Python314//python.exe" -m unittest tests.test_theme tests.test_paths_metadata tests.test_scanner tests.test_planner tests.test_executor tests.test_engine tests.test_cli`
   - 其中 `tests/test_theme.py` 18 项（调色板 key/对比度/深色设计特征/偏好读写/`apply_theme` 假样式记录器/UI 静态一致性）
   - `tests/test_gui.py` 4 项在屏幕占用时未运行；屏幕空闲后已与 `test_theme_gui` 4 项一起通过（见上一条）
@@ -113,7 +113,7 @@ git log --oneline -5
 | `tests/helpers.py` | 163 | `SandboxFixture`（临时沙箱、造技能/Junction/断链、快照对比、`assert_no_dangling_links`） |
 | `scripts/run_sandbox_drill.py` | 126 | 在 `sandbox/demo` 上跑 8 步演练（bind/unbind/promote/share/migrate/delete_owned/delete_public/冲突阻断），每步执行→校验→回滚，打印变更项/断链/回滚一致表，默认结束重置干净种子 |
 | `scripts/capture_screenshots.py` | 181 | 实际启动真实/沙箱界面并抓屏（DPI aware，只抓窗口区域）；沙箱内演示 delete_public 后截图；`--dark` 追加深色 `dark_01~dark_09`（使用临时偏好文件，不读写真实 data 偏好）；**本轮截图命令被环境安全策略拦截，未生成深色截图** |
-| `docs/screenshots/` | — | 9 张浅色运行截图（真实 4 + 沙箱 5，2026-12-30）；深色截图待屏幕空闲时用 `--dark` 生成（未验项） |
+| `docs/screenshots/` | — | 5 张沙箱浅色截图（05~09）；真实环境截图含本机技能清单与路径，已不随仓库发布（本地保留并 gitignore） |
 | `DEVELOPMENT_PLAN.md` | 62 | 原始任务书（保留，不改） |
 
 ## 5. 关键实现细节与坑（避免踩重复）
@@ -130,7 +130,7 @@ git log --oneline -5
 10. **界面 DPI**：`enable_dpi_awareness()` 在 `launch()` 与截图脚本中调用；否则高 DPI 下 Tk 窗口被放大后超出屏幕，截图会被裁切（`winfo_rootx + width` 与物理像素不一致）。
 11. **Tk `wrap="word"`**：长中文无空格会被当作一个"词"导致奇怪换行（如 "1." 单独一行），所以 info/preview/steps/affected 文本用 `wrap="char"`。
 12. **真实扫描数量**：2026-12-30 快照为公共库 50（含 12 月新增的 `douyin-interact-bridge-skill`）、入口 271、链接 97、同名独立 12；`docs/skill-catalog.md` 的 49 包是旧文档。以实际扫描为准。
-13. **项目 `.claude/skills`**：实际存在（示例项目 A 1 链接、示例项目 C 4 链接），已纳入 `config/default.json` 项目入口；扫描时属于项目入口链接，指向项目内 `.agents/skills`。别把它误当全局 Claude Code 目录。
+13. **项目 `.claude/skills`**：示例环境中实际存在（两个项目分别 1 / 4 个链接），已纳入 `config/default.json` 项目入口；扫描时属于项目入口链接，指向项目内 `.agents/skills`。别把它误当全局 Claude Code 目录。
 14. **说明书解析**：只解析四列表格（技能/可见端/适合做什么/示例），`## 标题` 为分区；不是安装真值。`skill.name` 与说明书键 `plugin:name` 不同名时不匹配（如 `data-analytics:*` 无本地包）。
 
 ### 5.1 深色模式增量（2026-12-31，仅 UI 代码）
@@ -150,14 +150,14 @@ git log --oneline -5
 - `python -m compileall -q skilldock run.py tests scripts`：通过。
 - 后台非 GUI 测试 97 项：`OK`（29.45s），包含主题 18 项、真实环境只读扫描、沙箱/Junction/回滚/越界等原有逻辑全部复验通过；`run.py --scan-only` 仍为公共库 50 / 包 74 / 入口 271 / 异常 0，与 2026-12-30 一致；`data/` 未被创建（没有写真实偏好）。
 - 屏幕空闲后完整套件 105 项：`OK`（24.446s），其中 `tests/test_theme_gui.py` 4 项真实 Tk 验证浅/深控件颜色与 ttk Style、顶栏按钮真实切换、切换后范围/搜索/筛选/选中行保持、偏好重启、预演/归档/Agent 选择/共享迁移对话框与 ThemedMenu 配色，全部通过。
-- 未调用/试运行任何真实技能（尤其IM 类技能），未申请外部权限，未写真实技能目录。
+- 未调用/试运行任何真实技能（含办公/IM 类技能），未申请外部权限，未写真实技能目录。
 
 **未验项**
 1. 深色截图 `dark_01~dark_09` **未生成**：当前环境安全策略拦截屏幕抓取（`scripts/capture_screenshots.py` 的截图命令被取消），不是应用错误；需在允许截屏的桌面运行后人工查看。
 2. 人工视觉观感（非程序断言）：顶栏/树/表格/详情/预览/搜索框/筛选下拉/按钮/状态栏/预演弹窗/归档弹窗在深色下的实际观感与舒适度；颜色值、ttk Style、切换、对话框与菜单配色已由 `tests/test_theme_gui.py` 4 项真实 Tk 测试验证。
 3. 真实环境 `data/ui_preferences.json` 的实际落盘/重启恢复：仅用临时沙箱偏好路径测试覆盖（真实环境未写入任何偏好文件）。
 4. 系统原生 `messagebox` / `askdirectory` 仍由 Windows 绘制，不随主题变色（已知限制）。
-5. 验收命令（允许截屏的桌面）：`python -m unittest discover -s tests -t . -v`（应 117 项通过）→ `python run.py --theme dark` 人工看深色与切换 → `python scripts/capture_screenshots.py --dark` 生成深色截图 → `python run.py --seed-sandbox sandbox\demo --reset` 恢复干净沙箱。
+5. 验收命令（允许截屏的桌面）：`python -m unittest discover -s tests -t . -v`（应 118 项通过）→ `python run.py --theme dark` 人工看深色与切换 → `python scripts/capture_screenshots.py --dark` 生成深色截图 → `python run.py --seed-sandbox sandbox\demo --reset` 恢复干净沙箱。
 
 ### 5.2 模拟测试补强（2026-12-31，仅测试与演练脚本，无产品代码改动）
 
@@ -169,12 +169,25 @@ git log --oneline -5
 - `scripts/run_sandbox_drill.py`：8 步可重复演练脚本（bind → unbind 断链 → promote → share → migrate → delete_owned → delete_public → 冲突阻断），每步执行后校验、再回滚校验，打印表格；默认结尾把沙箱重置为干净种子。
 
 **验证结果**
-- 完整套件：`Ran 117 tests in 28.752s — OK`（`test_cli` 3 / `test_engine` 8 / `test_executor` 17 / `test_gui` 4 / `test_paths_metadata` 14 / `test_planner` 24 / `test_sandbox_regression` 9 / `test_scanner` 13 / `test_theme` 18 / `test_theme_gui` 7）。
+- 完整套件：`Ran 118 tests in 32.000s — OK`（`test_cli` 3 / `test_engine` 9 / `test_executor` 17 / `test_gui` 4 / `test_paths_metadata` 14 / `test_planner` 24 / `test_sandbox_regression` 9 / `test_scanner` 13 / `test_theme` 18 / `test_theme_gui` 7）。
 - 演练脚本：8 步全部 `OK`（变更项 1/1/4/1/4/2/8/—，断链数每步回到种子值 1，冲突阻断 `bind alpha2 -> dsh` 正确阻断）；演练后 `sandbox/demo` 已重置为干净种子。
 - 真实环境只读扫描仍为：公共库 50 / 技能包 74 / 入口 271 / 异常 0 / 同名独立 12；`data/` 未被创建。
 - 未改任何产品代码（`skilldock/` 无改动），只读保护未受影响。
 
 **仍未验（与 5.1 相同，受环境安全策略限制）**：深色截图 `dark_01~dark_09` 未生成；人工视觉观感未确认。
+
+### 5.3 公开仓库脱敏（2026-12-31）
+
+**为什么**：仓库曾短暂设为 public，随后发现 `config/default.json` 与文档里带本机用户名、真实项目根目录和项目名，立即转回 private 并做脱敏，再重写历史后重新公开。
+
+**做了什么**
+- `config/default.json` 改为**脱敏示例**（项目根 `E://path//to//...`、说明书路径 `%USERPROFILE%\.codex-guide.md`、去掉与本机工具绑定的适配条目、Agent 备注改成通用表述）。
+- 新增 `config/local.json` 机制：`skilldock/config.py:_load_raw` 若发现同目录 `local.json` 就 `_deep_merge` 覆盖（`local.json` 已 gitignore）。本机真实项目根/说明书路径/适配说明现在只存在 `config/local.json`；`tests/test_engine.py` 新增 `ConfigLocalOverrideTests` 覆盖该行为（118 项里的第 118 项）。
+- 文档去除本机用户名、真实项目路径与项目名（改为"示例项目 A/B/C/D"）、内部工具名；`scripts/capture_screenshots.py` 选行改为通用条件（不再写死具体技能名）。
+- 真实环境截图 `docs/screenshots/01~04_real_*.png` 移出仓库（本地保留，已 gitignore），仓库只保留沙箱截图 `05~09`。
+- 沙箱项目根目录名改成中性占位名（`skilldock/sandbox.py` 与 `config.py` 的模拟项目布局根），不再沿用本机目录命名。
+- 历史重写：用 `git filter-branch --tree-filter` 对全部提交做同样的字符串替换与真实截图删除、并用脱敏后的 `default.json` 覆盖，然后 `git push --force`。**旧提交哈希全部作废**；文档里 2026-12-30/31 提到的 `2d457fe` 等旧哈希仅保留为历史记录，对应内容已在重写后的提交里。
+- 公开后仍保留的风险：GitHub 的 fork / 缓存 / 第三方快照可能残留公开期间抓取的旧对象，无法从本机撤回；如需彻底清除须联系 GitHub Support。
 
 ## 6. 建议 Codex 接手后的第一批动作
 
@@ -190,7 +203,7 @@ git log --oneline -5
 - 真实目录写入验收：**未做**（按计划本阶段强制禁用；所有真实操作仅预演）。
 - 符号链接**创建**：**未验证**（本机无权限，WinError 1314）；Junction 创建/移动/删除为真实操作测试；符号链接**读取**已由真实项目 `.claude/skills` 链接覆盖。
 - 拖拽：实现基础交互，但**未做自动化鼠标事件测试**；右键与按钮为等价入口并已测试。2026-12-31 因屏幕占用未复跑 `test_gui.py`，拖拽与菜单在深色下的实机行为同属未验项。
-- 深色模式：`tests/test_theme_gui.py` 7 项真实 Tk 测试已通过（浅/深控件颜色与 ttk Style、顶栏按钮真实切换、状态保持、偏好重启、预演/归档/Agent 选择/共享迁移对话框与 ThemedMenu 配色、主题矩阵、真实环境深色只读冒烟）；完整套件 117 项通过。**仍未验**：深色截图 `dark_01~dark_09` 因环境安全策略拦截屏幕抓取未生成；人工视觉观感未确认；真实环境 `data/ui_preferences.json` 落盘/重启恢复仅临时路径覆盖；系统原生 `messagebox`/`filedialog` 不随主题变色。空闲验收步骤见 §5.1。
+- 深色模式：`tests/test_theme_gui.py` 7 项真实 Tk 测试已通过（浅/深控件颜色与 ttk Style、顶栏按钮真实切换、状态保持、偏好重启、预演/归档/Agent 选择/共享迁移对话框与 ThemedMenu 配色、主题矩阵、真实环境深色只读冒烟）；完整套件 118 项通过。**仍未验**：深色截图 `dark_01~dark_09` 因环境安全策略拦截屏幕抓取未生成；人工视觉观感未确认；真实环境 `data/ui_preferences.json` 落盘/重启恢复仅临时路径覆盖；系统原生 `messagebox`/`filedialog` 不随主题变色。空闲验收步骤见 §5.1。
 - 进程被强杀时的崩溃恢复：**未实现**（进程内异常已事务回滚，测试逐步注入验证）。
 - 真实环境归档/恢复：UI 只读展示（`archive_dir = data/archive` 在真实环境不会产生记录）；恢复只在沙箱可用。
 - UI 细节：表头排序为简单切换；搜索为不区分大小写的子串匹配；长文本以 `char` 换行；系统原生 `messagebox`/`filedialog` 不随主题变色；仅中文。

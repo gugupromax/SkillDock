@@ -5,32 +5,12 @@
 
 本轮不修改任何真实技能、Agent 规则/配置、系统权限、客户端插件、连接器、账号或项目业务资料；不运行技能内容、安装器、脚本；不恢复已卸载的 TeamAI、Cindy、Mira、OpenCode，不启动 Pachat。允许只读真实技能元数据，并在新建项目中使用可丢弃的模拟测试目录验证修改操作。不要推送 GitHub、创建远程仓库或全局安装依赖。
 
-## 开发前阅读（只读、命中范围）
-- `E:\GitHub\team-docs\AGENTS.md`
-- `E:\GitHub\team-docs\docs\index.md`
-- `E:\GitHub\team-docs\docs\skill-catalog.md`
-- `E:\GitHub\team-docs\docs\machines\edy-windows.md`
-- `E:\GitHub\team-docs\docs\machines\tool-scope.md`
-- `E:\GitHub\team-docs\docs\local-backup.md`
-- `E:\GitHub\team-docs\docs\codex-skills-guide.md`（已有用途和调用示例，可按技能名关联；不是安装状态真值）
-- `E:\GitHub\team-docs\scripts\inventory.ps1`（参考数据设计，现有脚本递归哈希，不直接全量运行）
-- `C:\Users\<USER>\.agents\skills\local-skills\SKILL.md`
-旧备份 `backup/current` 非生效原件；只读相关技能目录与 SKILL.md 元数据，不遍历账号、聊天、缓存、凭据、公司资料；不扫描整个 C/E 盘。
+## 开发前参考（只读）
 
-## 已核对的本机快照（优先以实际目录为准）
-| 入口 | 真正情况 |
-| --- | --- |
-| 公共原件 `C:\Users\<USER>\.agents\skills` | 50 个实体目录（旧文档写 49；以实扫 SKILL.md 和状态为准） |
-| Codex | 原生发现公共库；另有 `C:\Users\<USER>\.codex\skills` 自有目录，含 .system（保护）、（若干自有技能）；不把原生发现误当 Junction |
-| DSH | 原生发现公共库；`C:\Users\<USER>\.dsh\skills` 当前不存在；勿自动建目录 |
-| WorkBuddy `C:\Users\<USER>\.workbuddy\skills` | 43 个 Junction，目标均存在；旧文档中的独立购物助手已不在该目录 |
-| Antigravity `C:\Users\<USER>\.gemini\config\skills` | 48 项：42 个有效 Junction，6 个实体（hyperframes、hyperframes-cli、hyperframes-registry、media-use、reverse-any-video、style-sampling）；即使同名也不能直接认为重复 |
-| Claude Code | `C:\Users\<USER>\.claude\skills` 当前不存在；适配可配置但不为卸载工具创建目录 |
-| 豆包工作 | `C:\Users\<USER>\DoubaoWork\skills` 当前空；目录存在不等于客户端生效入口，标记待核实 |
-| 项目：示例项目 A | `E:\work\示例项目 A\.agents\skills\bi-insight-weekly` 指向同项目 .workbuddy/skills 原件 |
-| 项目：示例项目 B | `E:\work\示例项目 A\示例项目 B\.agents\skills\ai-weekly-report` 指向同项目 .workbuddy/skills 原件 |
-| 项目：示例项目 C | `E:\示例项目 C\.agents\skills` 有 obsidian、obsidian-bases、obsidian-cli、obsidian-markdown 四实体；.workbuddy/skills 四个相应 Junction |
-| 项目：示例项目 D | `E:\try\演示工作区\示例项目 D\.agents\skills\goutoujunshi` 实体 |
+- 本机技能与客户端约定文档（如 Agent 客户端规则、技能目录说明、既有盘点脚本）；只读，不执行。
+- 旧备份 `backup/current` 非生效原件；只读相关技能目录与 SKILL.md 元数据，不遍历账号、聊天、缓存、凭据、公司资料；不扫描整个 C/E 盘。
+
+> 仓库里的 `config/default.json` 是**脱敏示例**（占位路径）；本机真实项目根目录写在 `config/local.json`（已 gitignore，会覆盖示例）。示例环境的盘点快照见 `README.md` 与 `PROJECT_STATE.md`，数字随机器而变。
 
 公共库为事实唯一来源，已有原生发现和逐技能链接机制保持原样。Codex/DSH 原生发现意味着公共库中的技能原则上自动可见，不能假装通过删除不存在的链接就能关闭某个技能；真正的启用状态需新会话核验。
 
@@ -42,7 +22,7 @@
 删除分三种：解除单个入口（只删除链接自身，不删其目标）；删除独立原件（预先列出指向它的所有已登记入口）；删除公共原件（先列所有受影响 Agent 与原生发现，先解除链接再处理实体；任一步失败则回滚或明确报错，不产生断链）。默认移到项目外的受控回收/归档区，可恢复，但不再位于任何扫描或原 Agent 目录。第一阶段只在隔离测试根下执行；真实库所有变更控件只预演，不可执行。
 
 ## 技术要求
-现有 Python 3.14、tkinter、PyYAML、Node、Git 可用；PySide6/PyQt6/pytest 暂未安装。第一版建议 Python 3.14 + tkinter/ttk + 标准库 unittest，轻量、无服务器、无额外全局依赖。若使用更现代 UI 方案需说明现有依赖与体积；不因换框架阻塞。优化界面可参考已装的 frontend-design、impeccable，但不自动引入新工具。不需要联网、AI API、账户登录。日后 UI/数据库可以替换；第一版不要数据库过度设计，JSON 配置及扫描关系模型足够。
+第一版采用 Python 3.14 + tkinter/ttk + 标准库 unittest，轻量、无服务器、无额外全局依赖（PyYAML 可选）；不需要联网、AI API、账户登录。日后 UI/数据库可以替换；第一版不要数据库过度设计，JSON 配置及扫描关系模型足够。
 
 模块分离（示例）：domain/models、adapters（公共/Agent/项目的目录规则）、scanner（有界、按目录检查 SKILL.md，优先只读头部）、planner（计算操作计划、冲突、关联影响）、filesystem（仅模拟根可写的事务/回滚）、ui（不直接操作文件）、tests。采用 Windows 路径规范化、大小写不敏感比较、检测 reparse point/Junction/symlink，不能递归跟随链接，不能通过同名推断相同内容；仅在迁移/冲突判断时按文件计算哈希。扫描不执行任何 SKILL.md 指令，描述按文本展示。插件缓存、内置 .system、历史备份不纳入可写管理。未知路径明确只读；不能通过修改 AGENTS.md 或客户端规则假装独立启用/禁用。
 

@@ -127,9 +127,31 @@ class AppConfig:
         return self.mode == "sandbox" and bool(self.sim_root)
 
 
+def _deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
+    """以 override 覆盖 base（嵌套 dict 递归合并，其余类型直接替换）。"""
+    out = copy.deepcopy(base)
+    for key, value in override.items():
+        if isinstance(value, dict) and isinstance(out.get(key), dict):
+            out[key] = _deep_merge(out[key], value)
+        else:
+            out[key] = copy.deepcopy(value)
+    return out
+
+
 def _load_raw(config_path: Path) -> dict[str, Any]:
+    """读取配置；同目录若存在 local.json（gitignore 的本机覆盖）则叠加在其上。"""
     with open(config_path, "r", encoding="utf-8") as fh:
-        return json.load(fh)
+        raw = json.load(fh)
+    local_path = config_path.with_name("local.json")
+    if local_path.is_file():
+        try:
+            with open(local_path, "r", encoding="utf-8") as fh:
+                local = json.load(fh)
+            if isinstance(local, dict):
+                raw = _deep_merge(raw, local)
+        except (OSError, ValueError):
+            pass
+    return raw
 
 
 def _agent_from_raw(raw: dict[str, Any]) -> AgentConfig:

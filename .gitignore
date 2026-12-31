@@ -19,3 +19,5 @@ sandbox/
 .vscode/
 Thumbs.db
 desktop.ini
+config/local.json
+docs/screenshots/*_real_*.png

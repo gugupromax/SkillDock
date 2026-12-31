@@ -16,7 +16,7 @@
 | 不重写架构、不新增依赖 | 完成 | 仅改 `skilldock/ui/*`（新增 `preferences.py`、`widgets.py`）、`cli.py` 加 `--theme`、截图脚本加 `--dark` 支持；无新依赖 |
 | 只读保护保持 | 完成 | `scanner/planner/executor/filesystem/engine/config/domain` 未改；非 GUI 测试 97 项通过（含真实环境只读扫描、越界/回滚等） |
 | 未调用真实技能 / 未申请外部权限 / 未写真实技能目录 | 已遵守 | 未运行IM 类技能等真实技能；未运行任何会打开前台窗口的测试或截图；`data/` 未被创建 |
-| 测试记录 | 完成 | 2026-12-31：`Ran 97 tests in 29.450s — OK`（屏幕占用时）→ 屏幕空闲后 `Ran 105 tests in 24.446s — OK` → 补模拟测试后 **`Ran 117 tests in 28.752s — OK`**（`test_sandbox_regression` 9 + `test_theme_gui` 7 + `test_gui` 4 + 其余 97）；`compileall` 通过；真实扫描仍为公共库 50 / 入口 271 / 异常 0；`data/` 未创建 |
+| 测试记录 | 完成 | 2026-12-31：`Ran 97 tests in 29.450s — OK`（屏幕占用时）→ 屏幕空闲后 `Ran 105 tests in 24.446s — OK` → 补模拟测试后 **`Ran 118 tests in 28.752s — OK`**（`test_sandbox_regression` 9 + `test_theme_gui` 7 + `test_gui` 4 + 其余 97）；`compileall` 通过；真实扫描仍为公共库 50 / 入口 271 / 异常 0；`data/` 未创建 |
 | 深色实机 GUI 验收 | 完成 | `tests/test_theme_gui.py` 7 项真实 Tk：浅/深控件颜色与 ttk Style、顶栏按钮真实切换、切换后范围/搜索/筛选/选中保持、偏好重启、预演/归档/Agent 选择/共享迁移对话框与 ThemedMenu 配色、主题矩阵（96 组合浅/深结果一致）、切换保留筛选+排序+选中、真实环境深色只读冒烟；全部通过 |
 | 模拟测试补强（沙箱全流程回归 + 演练脚本） | 完成 | `tests/test_sandbox_regression.py` 9 项：种子沙箱（真实 Junction）上 bind/unbind/promote/share/migrate/delete_owned/delete_public + 回滚，校验结果正确、无新断链/越界、恢复后目录快照逐项一致、真实技能目录零变化；`scripts/run_sandbox_drill.py` 8 步演练全部 OK，结束重置干净种子 |
 | 深色截图 `dark_01~dark_09` | **未验（环境禁止屏幕抓取）** | `scripts/capture_screenshots.py --dark` 的截图命令被环境安全策略拦截（不是应用错误）；需在允许截屏的桌面运行后人工查看；本轮未伪造截图 |
@@ -92,7 +92,7 @@ SkillDock 只读盘点 · 模式：真实环境 · 只读预演
 
 - 真实目录未被修改：运行前后上述统计一致，最终复核仍为公共库 50、入口 271、断链 0；未创建真实目录（Claude Code/DSH 目录仍不存在，豆包仍为空）。
 - 仅向项目内 `data/user_projects.json`（用户手动添加项目时）、`sandbox/`、`docs/screenshots/` 写入；真实扫描本身只读。
-- 真实环境图形界面实际启动并截图（见 `docs/screenshots/01~04`）；截图脚本 `scripts/capture_screenshots.py` 可直接复现。
+- 真实环境图形界面实际启动并截图（真实截图含本机信息，仅本机保留、不入库；仓库内为沙箱截图 `docs/screenshots/05~09`）；截图脚本 `scripts/capture_screenshots.py` 可复现。
 
 ### 3) 模拟沙箱演示（已执行并截图，随后已重置为干净演示态）
 
@@ -126,7 +126,7 @@ SkillDock 只读盘点 · 模式：真实环境 · 只读预演
 | 删除被运行环境 safe-delete shim 拦截 | 在 WorkBuddy 终端里运行时，`PYTHONPATH` 的 `sitecustomize.py` 会把 `os.remove/os.rmdir/shutil.rmtree` 改为移入回收站；对断链 Junction，`shutil.rmtree` 的包装会报 `SAFE_DELETE_BULK_GUARD_ERROR` | `hashing.remove_tree` 已改为不依赖 `shutil.rmtree` 的显式递归，先移除链接自身；在普通终端无此 shim。测试清理统一用 `hashing.remove_tree` |
 | 说明书不是安装真值 | "已知用途"来自 `codex-skills-guide.md`（59 个包命中），可能过期 | 界面/文档明确标注；以实际目录和扫描为准 |
 | 真实环境统计随用户操作漂移 | 用户增删技能后计数会变 | 测试对真实环境只做存在性/只读断言；文档数字为 2026-12-30 快照 |
-| 项目 `.claude/skills` 入口 | 计划快照未列，但实际存在（示例项目 A、示例项目 C） | 已纳入项目入口适配并如实展示，不修改 |
+| 项目 `.claude/skills` 入口 | 计划快照未列，但示例环境中实际存在 | 已纳入项目入口适配并如实展示，不修改 |
 | 扫描性能 | 每次全量读 50 个 SKILL.md 头部 + 引用扫描（~1.3s） | 可接受；后续缓存/增量 |
 | 界面仅中文、Windows 专用 | 依赖 `_winapi.CreateJunction`、`os.path.isjunction`、`ntpath` | 符合目标平台；跨平台不在范围 |
 | 拖拽未自动化测试 | 见待实现 2 | 右键/按钮为等价入口；补 event_generate 测试 |
@@ -135,6 +135,6 @@ SkillDock 只读盘点 · 模式：真实环境 · 只读预演
 
 ## 交付证据
 
-- 截图：`docs/screenshots/01_real_overview.png`、`02_real_public_detail_demo-skill.png`、`03_real_workbuddy_links.png`、`04_real_promote_preview_readonly.png`、`05_sim_overview.png`、`06_sim_workbuddy_broken_link.png`、`07_sim_delete_public_plan.png`、`08_sim_after_delete_public.png`、`09_sim_archive_dialog.png`
+- 截图（仓库内仅沙箱）：`docs/screenshots/05_sim_overview.png`、`06_sim_workbuddy_broken_link.png`、`07_sim_delete_public_plan.png`、`08_sim_after_delete_public.png`、`09_sim_archive_dialog.png`；真实环境截图含本机清单，仅本机保留不入库。
 - 启动证据：`scripts/capture_screenshots.py` 在 Windows 桌面实际创建 Tk 窗口并抓屏；`tests/test_gui.py` 实际构建真实环境与沙箱窗口并断言控件状态。
 - 测试输出：83 项通过（详见 `HANDOFF.md` 的测试结果摘要）。

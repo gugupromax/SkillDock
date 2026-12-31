@@ -86,8 +86,8 @@ def capture_real(theme: str = "light", prefix: str = "") -> None:
 
     app.select_scope("public")
     root.update()
-    select_row(app, lambda r: r.name == "demo-skill" and r.kind == "entity")
-    grab_window(root, f"{prefix}02_real_public_detail_demo-skill.png")
+    select_row(app, lambda r: r.kind == "entity")
+    grab_window(root, f"{prefix}02_real_public_detail.png")
 
     app.select_scope("agent:workbuddy")
     root.update()
@@ -97,7 +97,7 @@ def capture_real(theme: str = "light", prefix: str = "") -> None:
     # 真实环境预演：Codex 自有实体提升到公共库（只读预演，执行按钮禁用）
     app.select_scope("agent:codex")
     root.update()
-    select_row(app, lambda r: r.kind == "entity" and r.name == "demo-own-skill")
+    select_row(app, lambda r: r.kind == "entity")
     own_row = app._selected_row
     assert own_row is not None
     plan = eng.plan(OperationRequest(op="promote", entry_id=own_row.entry_id))

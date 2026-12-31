@@ -211,5 +211,47 @@ class ArchiveAndSandboxTests(SandboxFixture):
             hashing.remove_tree(sim)
 
 
+class ConfigLocalOverrideTests(unittest.TestCase):
+    """config/local.json（gitignore 的本机覆盖）应叠加在 default.json 之上。"""
+
+    def test_local_json_overrides_projects_and_references(self) -> None:
+        src = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "config", "default.json")
+        with tempfile.TemporaryDirectory(prefix="skilldock-cfg-") as td:
+            with open(src, encoding="utf-8") as fh:
+                base = json.load(fh)
+            cfg_path = os.path.join(td, "default.json")
+            with open(cfg_path, "w", encoding="utf-8") as fh:
+                json.dump(base, fh, ensure_ascii=False)
+            before = load_config(cfg_path)
+            local_pid = before.projects[0].id if before.projects else "project-a"
+
+            local = {
+                "projects": [
+                    {
+                        "id": local_pid,
+                        "name": "本机项目",
+                        "root": os.path.join(td, "proj-real"),
+                        "entry_dirs": [{"agent_id": "codex", "rel_path": ".agents\\skills", "label": ".agents/skills"}],
+                    }
+                ],
+                "references": {"codex_guide": os.path.join(td, "guide.md")},
+            }
+            with open(os.path.join(td, "local.json"), "w", encoding="utf-8") as fh:
+                json.dump(local, fh, ensure_ascii=False)
+
+            after = load_config(cfg_path)
+            self.assertEqual([p.id for p in after.projects], [local_pid])
+            self.assertEqual(after.projects[0].name, "本机项目")
+            self.assertEqual(paths.canon(after.projects[0].root), paths.canon(os.path.join(td, "proj-real")))
+            self.assertEqual(paths.canon(after.guide_path), paths.canon(os.path.join(td, "guide.md")))
+            # 其余键（agents / public_library）仍来自 default.json
+            self.assertEqual([a.id for a in after.agents], [a.id for a in before.agents])
+            self.assertEqual(after.public_library.path, before.public_library.path)
+            # 没有 local.json 时保持示例配置
+            os.remove(os.path.join(td, "local.json"))
+            again = load_config(cfg_path)
+            self.assertEqual([p.id for p in again.projects], [p.id for p in before.projects])
+
+
 if __name__ == "__main__":
     unittest.main()

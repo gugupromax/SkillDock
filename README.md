@@ -2,9 +2,45 @@
 
 像资源管理器一样盘点和管理本机跨客户端技能：**真实环境只读盘点 + 操作预演**，所有写入只在隔离的**模拟沙箱**中演练，可回滚、可恢复。
 
-- 运行环境：Windows + Python 3.14（`D:\Program Files\Python314\python.exe`）+ tkinter/ttk + PyYAML；无服务器、无数据库、无新增全局依赖、无需联网。
+- 运行环境：Windows 10/11 + Python 3.10 及以上（开发与测试用 3.14）+ tkinter/ttk；PyYAML 可选；无服务器、无数据库、无需 `pip install`、无需联网。前置条件与命令见下。
 - 当前版本：`0.1.0`（第一阶段 / WorkBuddy 交付，2026-12-30）。
 - 交接入口：[PROJECT_STATE.md](PROJECT_STATE.md) · [HANDOFF.md](HANDOFF.md) · [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · [AGENTS.md](AGENTS.md)
+
+## 前置条件
+
+| 项 | 要求 |
+| --- | --- |
+| 系统 | Windows 10 / 11（依赖 NTFS Junction 与标准库 `_winapi`，Linux/macOS 不在范围） |
+| Python | **需要**，3.10 及以上（开发与测试用 3.14。本项目是 Python 桌面程序，尚未打包成独立 exe） |
+| tkinter | 需要；`python.org` 官方安装包默认自带（若提示缺 `tkinter`，重新运行安装包并勾选 tcl/tk） |
+| 第三方包 | 无需 `pip install`：核心只用标准库；`PyYAML` 若缺失会自动退回内置的正则解析 |
+| 网络 | 不需要（无更新检查、无遥测、无 AI 接口） |
+
+安装后自检：
+
+```powershell
+python --version                  # 应 >= 3.10
+python -c "import tkinter; print(tkinter.TkVersion)"
+```
+
+> 不想装 Python：目前只能自行用 PyInstaller 之类打包成单文件 exe（仓库不含打包脚本，属待实现项）。
+
+## 配置：示例与本机覆盖
+
+- `config/default.json` 是**脱敏示例**（项目根目录为 `E:\path\to\...` 占位，可直接运行看真实技能盘点，只是"项目"节点为空）。
+- 本机真实项目路径、说明书路径写在 `config/local.json`（同目录，**已 gitignore**，会递归覆盖 `default.json` 的同名键）：
+
+```json
+{
+  "projects": [
+    {"id": "my-project", "name": "我的项目", "root": "D:\\work\\my-project",
+     "entry_dirs": [{"agent_id": "codex", "rel_path": ".agents\\skills", "label": ".agents/skills"}]}
+  ],
+  "references": {"codex_guide": "D:\\docs\\codex-skills-guide.md"}
+}
+```
+
+- 也可在界面里用"添加项目扫描根"直接登记项目（写入 `data/user_projects.json`，同样是本机数据，不入库）。
 
 ## 快速开始
 
@@ -12,21 +48,21 @@
 cd E:\GitHub\SkillDock
 
 # 1) 只读盘点（不启动界面、不写任何真实目录）
-& "D:\Program Files\Python314\python.exe" run.py --scan-only
-& "D:\Program Files\Python314\python.exe" run.py --scan-only --json data\latest_scan.json
+& python run.py --scan-only
+& python run.py --scan-only --json data\latest_scan.json
 
 # 2) 启动桌面界面（真实环境：只读盘点 + 操作干运行预演，执行被强制禁用）
-& "D:\Program Files\Python314\python.exe" run.py
+& python run.py
 
 # 3) 生成可丢弃的模拟沙箱（含真实 Windows Junction），然后在沙箱中演练执行/恢复
-& "D:\Program Files\Python314\python.exe" run.py --seed-sandbox sandbox\demo --reset
-& "D:\Program Files\Python314\python.exe" run.py --sim-root sandbox\demo
+& python run.py --seed-sandbox sandbox\demo --reset
+& python run.py --sim-root sandbox\demo
 
 # 3b) 主题：界面顶栏右侧可一键切换 浅色 <-> 深色（自动记住偏好）；也可命令行指定
-& "D:\Program Files\Python314\python.exe" run.py --theme dark
+& python run.py --theme dark
 
 # 4) 运行全部测试（全部使用系统临时目录，不触碰真实技能目录）
-& "D:\Program Files\Python314\python.exe" -m unittest discover -s tests -t . -v
+& python -m unittest discover -s tests -t . -v
 ```
 
 > 运行 `run.py --sim-root sandbox\demo` 时，只有 `sandbox\demo` 内的模拟目录可写；真实技能目录、客户端配置、项目资料始终只读。
@@ -42,7 +78,7 @@ cd E:\GitHub\SkillDock
 - **统一范围**：左树、中央表格（表头/行/选中/奇数行/健康色）、右侧详情与预览、搜索框与筛选下拉（含下拉列表配色）、自绘右键菜单 `ThemedMenu`（Windows 原生 `tk.Menu` 会忽略颜色）、顶栏与按钮、预演对话框、归档与恢复对话框、Agent 选择与共享/迁移选择对话框、状态栏。所有控件颜色只取自 `skilldock/ui/theme.py` 的 `PALETTE` 语义 token（两套主题 key 完全一致，测试校验对比度）。
 - **切换实现**：沿用 tkinter/ttk，不重写架构。切换时更新共享调色板并重建主窗口容器（保留当前范围、搜索词、状态筛选、排序、选中行），随后重新套用 ttk 样式；对话框在下次打开时使用当前主题。
 - 系统原生的 `messagebox` / 文件夹选择框由 Windows 绘制，不随应用主题变色（已知限制）。
-- 模拟测试：`tests/test_sandbox_regression.py`（9 项，种子沙箱 + 真实 Junction 全流程 + 回滚快照比对）与 `scripts/run_sandbox_drill.py`（8 步可视化演练，默认结束时重置干净沙箱）；完整套件 117 项。
+- 模拟测试：`tests/test_sandbox_regression.py`（9 项，种子沙箱 + 真实 Junction 全流程 + 回滚快照比对）与 `scripts/run_sandbox_drill.py`（8 步可视化演练，默认结束时重置干净沙箱）；完整套件 118 项。
 - 深色主题已通过 7 项真实 Tk GUI 测试（浅/深控件颜色、ttk Style、顶栏按钮真实切换、切换后范围/搜索/筛选/选中行保持、偏好重启、预演/归档/选择对话框与 ThemedMenu 配色）；深色截图 `dark_01~dark_09` 因当前环境禁止屏幕抓取（截图脚本被安全策略拦截）尚未生成，可在允许截屏的桌面运行 `scripts\capture_screenshots.py --dark` 生成。
 
 ## 界面与功能
@@ -75,18 +111,18 @@ cd E:\GitHub\SkillDock
 2. `Engine.execute/restore` 与 `executor.execute_plan` 对 `environment != "sandbox"` 或缺少 `WriteGuard` 的计划直接抛 `RealWriteForbidden`；
 3. `WriteGuard` 只接受位于隔离模拟根内的路径，拒绝真实技能目录、项目根、项目源码/配置/数据目录、越界路径与越界 Junction 目标。
 
-## 真实环境只读盘点结果（2026-12-30 实扫）
+## 真实环境只读盘点结果（示例环境，2026-12-30 实扫；你的数字会不同）
 
 | 指标 | 结果 |
 | --- | --- |
 | 公共库 `~\.agents\skills` | 50 个原件 |
 | Agent | 6 个配置（4 个有目录）：Codex 原生发现 50 + 自有 4 + `.system` 保护项 7；DSH 原生发现 50（自有目录不存在）；WorkBuddy 43 个 Junction；Antigravity 42 个 Junction + 6 个自有实体；Claude Code 目录不存在；豆包工作空目录（待核实） |
-| 项目 | 4 个（示例项目 A 3 入口、示例项目 B 2、示例项目 C 12、示例项目 D 2，共 19 个入口 / 7 个项目技能包） |
+| 项目 | 4 个（示例环境中分布为 3 / 2 / 12 / 2 个入口，共 19 个入口 / 7 个项目技能包） |
 | 汇总 | 技能包 74、入口 271（链接 97、原生发现 100、保护项 7、未知 0）；异常 0；同名独立 12（公共库与 Antigravity 各 6：hyperframes 系列、media-use、reverse-any-video、style-sampling） |
 | 已知用途 | 59 个技能包命中 Codex 使用说明书（仅作参考，不是安装状态真值） |
 | 耗时 | 约 1.3 秒（只读 SKILL.md 头部与文本，不计算全量哈希） |
 
-> 项目还包含实际存在的 `.claude/skills` 入口目录（示例项目 A、示例项目 C），已纳入项目适配并在界面中如实展示。
+> 部分项目的 `.claude/skills` 入口目录实际存在，已纳入项目适配并在界面中如实展示。
 
 ## 安全边界
 
@@ -97,12 +133,10 @@ cd E:\GitHub\SkillDock
 
 ## 截图
 
+> 仓库只放**模拟沙箱**截图（技能名均为虚构的 alpha/beta/gamma）。真实环境截图含本机技能清单与路径，仅本机保留，不入库（`docs/screenshots/*_real_*.png` 已 gitignore）。
+
 | 文件 | 说明 |
 | --- | --- |
-| [01_real_overview.png](docs/screenshots/01_real_overview.png) | 真实环境总览（74 个技能包） |
-| [02_real_public_detail_demo-skill.png](docs/screenshots/02_real_public_detail_demo-skill.png) | 公共库 + demo-skill 详情与 SKILL.md 预览 |
-| [03_real_workbuddy_links.png](docs/screenshots/03_real_workbuddy_links.png) | WorkBuddy 视图（43 个逐技能 Junction） |
-| [04_real_promote_preview_readonly.png](docs/screenshots/04_real_promote_preview_readonly.png) | 真实环境提升预演（执行按钮强制禁用） |
 | [05_sim_overview.png](docs/screenshots/05_sim_overview.png) | 模拟沙箱总览 |
 | [06_sim_workbuddy_broken_link.png](docs/screenshots/06_sim_workbuddy_broken_link.png) | 沙箱断链识别 |
 | [07_sim_delete_public_plan.png](docs/screenshots/07_sim_delete_public_plan.png) | 沙箱删除公共原件预演（列出受影响 Agent 与原生发现） |

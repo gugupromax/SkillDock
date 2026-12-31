@@ -16,8 +16,9 @@
 | 不重写架构、不新增依赖 | 完成 | 仅改 `skilldock/ui/*`（新增 `preferences.py`、`widgets.py`）、`cli.py` 加 `--theme`、截图脚本加 `--dark` 支持；无新依赖 |
 | 只读保护保持 | 完成 | `scanner/planner/executor/filesystem/engine/config/domain` 未改；非 GUI 测试 97 项通过（含真实环境只读扫描、越界/回滚等） |
 | 未调用真实技能 / 未申请外部权限 / 未写真实技能目录 | 已遵守 | 未运行IM 类技能等真实技能；未运行任何会打开前台窗口的测试或截图；`data/` 未被创建 |
-| 后台测试记录 | 完成 | 2026-12-31：`Ran 97 tests in 29.450s — OK`（`test_theme` 18 + 其余非 GUI 79）；`compileall` 通过；真实扫描仍为公共库 50 / 入口 271 / 异常 0 |
-| 深色实机验收（GUI 测试、截图、点击切换、真实偏好落盘） | **未验（屏幕占用约束）** | 因“三国志”长测占用屏幕，禁止前台窗口/焦点切换/鼠标操作；`tests/test_gui.py` 4 项未复跑，`scripts/capture_screenshots.py --dark` 未运行；待屏幕空闲时按 HANDOFF §5.1 验收 |
+| 测试记录 | 完成 | 2026-12-31 非 GUI（屏幕占用时）：`Ran 97 tests in 29.450s — OK`；随后屏幕空闲完成完整套件：`Ran 105 tests in 24.446s — OK`（97 非 GUI + `test_gui` 4 + `test_theme_gui` 4）；`compileall` 通过；真实扫描仍为公共库 50 / 入口 271 / 异常 0 |
+| 深色实机 GUI 验收 | 完成 | `tests/test_theme_gui.py` 4 项真实 Tk：浅/深控件颜色与 ttk Style、顶栏按钮真实切换、切换后范围/搜索/筛选/选中保持、偏好重启、预演/归档/Agent 选择/共享迁移对话框与 ThemedMenu 配色；全部通过 |
+| 深色截图 `dark_01~dark_09` | **未验（环境禁止屏幕抓取）** | `scripts/capture_screenshots.py --dark` 的截图命令被环境安全策略拦截（不是应用错误）；需在允许截屏的桌面运行后人工查看；本轮未伪造截图 |
 
 > 2026-12-30 的 83 项完整通过记录（含 GUI 4 项）保留有效，但针对深色改动后的 GUI 回归尚未运行；当前完整套件为 101 项（97 非 GUI + 4 GUI）。
 
@@ -128,7 +129,7 @@ SkillDock 只读盘点 · 模式：真实环境 · 只读预演
 | 扫描性能 | 每次全量读 50 个 SKILL.md 头部 + 引用扫描（~1.3s） | 可接受；后续缓存/增量 |
 | 界面仅中文、Windows 专用 | 依赖 `_winapi.CreateJunction`、`os.path.isjunction`、`ntpath` | 符合目标平台；跨平台不在范围 |
 | 拖拽未自动化测试 | 见待实现 2 | 右键/按钮为等价入口；补 event_generate 测试 |
-| 深色模式实机渲染/交互未验（2026-12-31） | 屏幕被游戏长测占用，未打开前台窗口；GUI 4 项测试与深色截图未运行 | 已用纯 Python 主题测试（对比度、token、偏好、假 Style `apply_theme`）与 compileall 做后台验证；屏幕空闲后按 HANDOFF §5.1 验收 |
+| 深色截图/视觉观感未人工确认（2026-12-31） | 环境安全策略拦截屏幕抓取，`scripts/capture_screenshots.py --dark` 未能执行 | 已用 4 项真实 Tk 主题 GUI 测试验证颜色/样式/切换/偏好/对话框/菜单；视觉观感需允许截屏的桌面再验收 |
 | 系统原生弹窗不随主题 | `messagebox` / `askdirectory` 由 Windows 绘制 | 已知限制；应用内预演/归档/选择对话框与自绘菜单均已主题化 |
 
 ## 交付证据

@@ -48,19 +48,19 @@ def grab_window(win: tk.Misc, filename: str, pad: int = 3) -> None:
     win.update()
     x, y = win.winfo_rootx(), win.winfo_rooty()
     w, h = win.winfo_width(), win.winfo_height()
-    full = ImageGrab.grab(all_screens=True)
-    vx = ctypes.windll.user32.GetSystemMetrics(76)
-    vy = ctypes.windll.user32.GetSystemMetrics(77)
-    left = max(0, x - pad - vx)
-    top = max(0, y - pad - vy)
-    right = min(full.width, x + w + pad - vx)
-    bottom = min(full.height, y + h + pad - vy)
+    # 只抓取 SkillDock 窗口区域（不抓全屏/多屏，避免把桌面上的其他窗口内容带入截图）
+    screen_w = ctypes.windll.user32.GetSystemMetrics(0)
+    screen_h = ctypes.windll.user32.GetSystemMetrics(1)
+    left = max(0, x - pad)
+    top = max(0, y - pad)
+    right = min(screen_w, x + w + pad)
+    bottom = min(screen_h, y + h + pad)
     if right <= left or bottom <= top:
         right, bottom = left + 1, top + 1
-    img = full.crop((left, top, right, bottom))
+    img = ImageGrab.grab(bbox=(left, top, right, bottom))
     path = os.path.join(SHOTS, filename)
     img.save(path)
-    print("saved", path, img.size, "win", (x, y, w, h), "virtual", (vx, vy, full.width, full.height))
+    print("saved", path, img.size, "win", (x, y, w, h))
 
 
 def select_row(app: SkillDockApp, predicate) -> None:

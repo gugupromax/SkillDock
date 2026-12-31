@@ -189,6 +189,33 @@ git log --oneline -5
 - 历史重写：用 `git filter-branch --tree-filter` 对全部提交做同样的字符串替换与真实截图删除、并用脱敏后的 `default.json` 覆盖，然后 `git push --force`。**旧提交哈希全部作废**，重写后的 6 个提交以 `git log` 为准（`ccace1c` 初始版 → `ae9cba9` 忽略工作记录 → `8f482bd` 深色模式 → `82d748b` 深色 GUI 测试 → `1138d4d` 模拟测试 → `62f637a` 脱敏）。
 - 公开后仍保留的风险：GitHub 的 fork / 缓存 / 第三方快照可能残留公开期间抓取的旧对象，无法从本机撤回；如需彻底清除须联系 GitHub Support。
 
+### 5.4 Windows 便携版打包与首个公开测试版（2026-12-31）
+
+**目标**：别人解压 zip 双击 EXE 就能用，不必装 Python；默认真实环境只读不变。
+
+**代码改动（仅冻结适配，不改扫描/规划/执行逻辑）**
+- `skilldock/config.py`：识别 `sys.frozen`。冻结时资源根为 `sys._MEIPASS`（含打包进去的 `config/default.json`），数据目录改为 `%LOCALAPPDATA%\SkillDock`；`local.json` 查找顺序 = 配置文件同目录 → exe 旁 `config/` → 数据目录；新增 `data_root()`。
+- `skilldock/sandbox.py`：`_is_safe_sandbox_root` 额外允许 exe 旁的 `sandbox/`（其余仍只允许项目 sandbox/ 与系统临时目录）。
+- `skilldock/cli.py`：windowed EXE 从命令行启动时 `AttachConsole(-1)` + 打开 `CONOUT$` 恢复 stdout/stderr（双击启动静默）；新增 `--self-test [--self-test-out FILE]`；提示语按冻结状态显示 `SkillDock.exe` 或 `python run.py`。
+- `skilldock/selftest.py`（新增）：后台自检——真实只读扫描 + 真实预演不可执行 + 沙箱 bind/delete_public/逆序回滚（断言统计回基线）+ 隐藏 Tk 窗口浅→深切换、偏好落盘、预演/归档对话框为深色；不打开可见窗口、不写真实目录。
+- `config/default.json`：示例 `codex_guide` 改为 `%USERPROFILE%\Documents\codex-skills-guide.md`（原先 `%USERPROFILE%\.codex-guide.md` 的目录名是用户主目录，会变成 WriteGuard 的拒绝根，导致临时沙箱被误拒——便携版无 local.json 时暴露了这个坑）。
+- `scripts/build_portable.py`（新增）：PyInstaller 6.22.3 onedir + windowed + 图标 `assets/skilldock.ico` + `--add-data config/default.json;config` + 排除 PIL/numpy/unittest/pytest → 打 zip + sha256。
+- `scripts/verify_portable.py`（新增）：解压 zip 到临时目录，用剥离了 Python 变量、PATH 仅 `System32;Windows` 的环境跑：默认配置扫描 → 放入 local.json 扫描（与源码运行统计逐项比对）→ `--self-test` → 空用户目录扫描与自检 → 真实技能目录列表前后一致。
+
+**构建产物**：`dist/SkillDock/SkillDock.exe`（2.5 MB）+ `_internal`；`dist/SkillDock-0.1.0-win64-portable.zip`（11.5 MB，SHA256 `687fef4ca8dfec49ae3d2b9a207be6d0ef93815114be7c77d423a9af5f553f21`）。
+
+**干净环境验证结果**（`scripts/verify_portable.py`，全部通过）
+- 默认配置（无 local.json）：公共库 50 / 技能包 67 / 入口 252 / 断链 0（无项目配置，符合预期）；
+- 放入本机 `local.json` 后：公共库 50 / 技能包 74 / 入口 271 / 链接 97 / 断链 0，**与源码运行逐项一致**；
+- `--self-test`（frozen=true）：真实只读预演不可执行；沙箱 bind→delete_public→逆序回滚，统计回基线；浅→深切换、偏好保存 dark、预演/归档对话框深色，全部 true；
+- 空用户目录：扫描 0/0/0 不崩溃，自检仍 ok；
+- 真实技能目录列表前后完全一致；`%LOCALAPPDATA%\SkillDock` 与项目 `data/` 均未产生文件。
+- 额外实机：启动 `dist\SkillDock\SkillDock.exe`，窗口标题 `SkillDock · 跨 Agent 技能管理器`、尺寸 1516×919、`WM_CLOSE` 后退出码 0。
+
+**发布**：GitHub Release `v0.1.0-beta.1`（prerelease），资产 `SkillDock-0.1.0-win64-portable.zip` + `.sha256`。
+
+**未验 / 已知限制**：未做代码签名（SmartScreen 会提示未知发布者）；未在另一台真正干净的 Windows 机器上人工点界面（当前用剥离环境 + 临时目录 + 空用户目录模拟）；深色截图仍未生成（环境安全策略拦截抓屏）；无崩溃 journal、系统原生弹窗不随主题。
+
 ## 6. 建议 Codex 接手后的第一批动作
 
 1. **独立复核**（只读）：`git log`、跑全部测试、跑 `run.py --scan-only`、跑 `scripts/capture_screenshots.py` 对比截图；重点审 `filesystem.py`/`executor.py` 的 undo 与 guard 是否有遗漏。

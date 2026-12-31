@@ -6,6 +6,23 @@
 - 当前版本：`0.1.0`（第一阶段 / WorkBuddy 交付，2026-12-30）。
 - 交接入口：[PROJECT_STATE.md](PROJECT_STATE.md) · [HANDOFF.md](HANDOFF.md) · [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · [AGENTS.md](AGENTS.md)
 
+## 下载即用（Windows 便携版，不需要装 Python）
+
+前往 [GitHub Releases](https://github.com/gugupromax/SkillDock/releases) 下载 `SkillDock-0.1.0-win64-portable.zip`（约 12 MB）与同名 `.sha256` 校验文件：
+
+1. 校验（可选）：`certutil -hashfile SkillDock-0.1.0-win64-portable.zip SHA256`，与 `.sha256` 里的值比对；
+2. 解压到任意**可写**目录（如 `D:\Tools\SkillDock`），双击 `SkillDock\SkillDock.exe` 即可；
+3. 解压后目录里自带 Python 运行时与 tkinter，**不需要**本机装 Python，也不需要联网；
+4. 首次启动按真实环境只读模式打开：能盘点本机已有的技能目录；所有"执行"按钮只在模拟沙箱里可用。
+
+便携版说明：
+
+- 数据（主题偏好 `ui_preferences.json`、项目覆盖层、归档）写在 `%LOCALAPPDATA%\SkillDock\`，不写真实技能目录；
+- 本机真实项目路径可放在 `SkillDock\config\local.json`（覆盖内置示例配置，格式见下文「配置」）；也可在界面里"添加项目扫描根"；
+- 便携版是**未签名**的 PyInstaller 程序，Windows SmartScreen 可能提示"未知发布者"，选"更多信息 → 仍要运行"；
+- 命令行同样可用（在 cmd/PowerShell 里调用 `SkillDock.exe --scan-only` / `--sim-root` / `--self-test` 等，会附着到当前控制台输出）；
+- 本次发布为**首个公开测试版（v0.1.0-beta.1）**，真实目录写入仍被强制禁用。
+
 ## 前置条件
 
 | 项 | 要求 |
@@ -23,7 +40,7 @@ python --version                  # 应 >= 3.10
 python -c "import tkinter; print(tkinter.TkVersion)"
 ```
 
-> 不想装 Python：目前只能自行用 PyInstaller 之类打包成单文件 exe（仓库不含打包脚本，属待实现项）。
+> 不想装 Python：直接下载 Releases 里的 Windows 便携版 zip（见上节「下载即用」），解压双击 `SkillDock.exe`。源码运行才需要下面的 Python 环境。
 
 ## 配置：示例与本机覆盖
 
@@ -66,6 +83,21 @@ cd E:\GitHub\SkillDock
 ```
 
 > 运行 `run.py --sim-root sandbox\demo` 时，只有 `sandbox\demo` 内的模拟目录可写；真实技能目录、客户端配置、项目资料始终只读。
+
+### 自检与打包（维护者）
+
+```bat
+:: 后台自检（不打开可见窗口）：真实只读扫描 + 沙箱 bind/delete_public/回滚 + 深色主题切换
+python run.py --self-test
+
+:: 构建 Windows 便携版（需要 PyInstaller，仅打包时用）
+python scripts\build_portable.py
+
+:: 干净环境验证：解压 zip 到临时目录、剥离 Python 环境变量后跑 --scan-only / --self-test / 空用户目录
+python scripts\verify_portable.py
+```
+
+产物：`dist\SkillDock\SkillDock.exe`（解压即用目录）、`dist\SkillDock-<版本>-win64-portable.zip`、同名 `.sha256`。
 
 ## 浅色 / 深色主题
 

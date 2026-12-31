@@ -21,3 +21,8 @@ Thumbs.db
 desktop.ini
 config/local.json
 docs/screenshots/*_real_*.png
+
+# 构建产物（便携版 zip 走 GitHub Releases，不入库）
+build/
+dist/
+*.spec

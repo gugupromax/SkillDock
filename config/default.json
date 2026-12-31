@@ -121,7 +121,7 @@
     }
   ],
   "references": {
-    "codex_guide": "%USERPROFILE%\\.codex-guide.md"
+    "codex_guide": "%USERPROFILE%\\Documents\\codex-skills-guide.md"
   },
   "policy": {
     "real_environment": "read_only_preview",

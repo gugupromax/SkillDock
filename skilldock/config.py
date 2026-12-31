@@ -6,14 +6,31 @@ import hashlib
 import json
 import os
 import re
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 from . import paths
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
+# 是否为 PyInstaller 冻结运行（便携版 EXE）
+FROZEN: bool = bool(getattr(sys, "frozen", False))
+if FROZEN:
+    # 资源根：PyInstaller 解包目录（含 config/default.json）
+    PROJECT_ROOT = Path(getattr(sys, "_MEIPASS", Path(sys.executable).resolve().parent))
+    EXE_DIR = Path(sys.executable).resolve().parent
+else:
+    PROJECT_ROOT = Path(__file__).resolve().parent.parent
+    EXE_DIR = PROJECT_ROOT
 DEFAULT_CONFIG_PATH = PROJECT_ROOT / "config" / "default.json"
+
+
+def data_root() -> Path:
+    """本机可写数据目录：源码运行在项目 data/，便携版在 %LOCALAPPDATA%\\SkillDock。"""
+    if FROZEN:
+        base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
+        return Path(base) / "SkillDock"
+    return PROJECT_ROOT / "data"
 
 # 模拟沙箱目录布局（sandbox.py 与 config.py 共用）
 SANDBOX_AGENT_DIRS: dict[str, str] = {
@@ -138,12 +155,29 @@ def _deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any
     return out
 
 
+def _local_override_paths(config_path: Path) -> list[Path]:
+    """local.json（本机私有覆盖）查找顺序：配置文件同目录 → 便携版 exe 旁 config/ → 数据目录。"""
+    candidates = [config_path.with_name("local.json")]
+    if FROZEN:
+        candidates.append(EXE_DIR / "config" / "local.json")
+    candidates.append(data_root() / "local.json")
+    seen: set[str] = set()
+    out: list[Path] = []
+    for p in candidates:
+        key = str(p).casefold()
+        if key not in seen:
+            seen.add(key)
+            out.append(p)
+    return out
+
+
 def _load_raw(config_path: Path) -> dict[str, Any]:
-    """读取配置；同目录若存在 local.json（gitignore 的本机覆盖）则叠加在其上。"""
+    """读取配置；存在 local.json 时依次叠加（后者覆盖前者）。"""
     with open(config_path, "r", encoding="utf-8") as fh:
         raw = json.load(fh)
-    local_path = config_path.with_name("local.json")
-    if local_path.is_file():
+    for local_path in _local_override_paths(config_path):
+        if not local_path.is_file():
+            continue
         try:
             with open(local_path, "r", encoding="utf-8") as fh:
                 local = json.load(fh)
@@ -258,7 +292,7 @@ def load_config(config_path: str | os.PathLike[str] | None = None, sim_root: str
     )
     agents = [_agent_from_raw(a) for a in raw.get("agents", [])]
     projects = [_project_from_raw(p, builtin=True) for p in raw.get("projects", [])]
-    data_dir = paths.norm_path(PROJECT_ROOT / "data")
+    data_dir = paths.norm_path(data_root())
     guide = raw.get("references", {}).get("codex_guide", "")
     return AppConfig(
         app_name=str(raw.get("app_name", "SkillDock")),

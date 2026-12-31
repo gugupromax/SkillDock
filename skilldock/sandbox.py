@@ -9,7 +9,7 @@ import shutil
 import tempfile
 
 from . import hashing, paths
-from .config import PROJECT_ROOT, SANDBOX_AGENT_DIRS, SANDBOX_GUIDE_REL, SANDBOX_META_DIR, SANDBOX_PROJECT_LAYOUT
+from .config import EXE_DIR, PROJECT_ROOT, SANDBOX_AGENT_DIRS, SANDBOX_GUIDE_REL, SANDBOX_META_DIR, SANDBOX_PROJECT_LAYOUT
 
 SKILL_TEMPLATE = """---
 name: {name}
@@ -60,7 +60,11 @@ def _make_skill(root: str, name: str, description: str, body: str, extra_files: 
 
 def _is_safe_sandbox_root(root: str) -> bool:
     root_p = paths.norm_path(root)
-    allowed = [paths.norm_path(PROJECT_ROOT / "sandbox"), paths.norm_path(tempfile.gettempdir())]
+    allowed = [
+        paths.norm_path(PROJECT_ROOT / "sandbox"),
+        paths.norm_path(EXE_DIR / "sandbox"),
+        paths.norm_path(tempfile.gettempdir()),
+    ]
     return any(paths.is_within(root_p, a, strict=True) for a in allowed)
 
 

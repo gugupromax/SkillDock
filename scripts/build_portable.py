@@ -1,0 +1,98 @@
+"""构建 Windows 便携版：PyInstaller onedir + windowed，打包成 zip 并生成 sha256。
+
+用法：
+    & "D:\\Program Files\\Python314\\python.exe" scripts\\build_portable.py
+产物：
+    dist\\SkillDock\\SkillDock.exe                       （解压后的可执行文件）
+    dist\\SkillDock-<version>-win64-portable.zip          （发布用压缩包）
+    dist\\SkillDock-<version>-win64-portable.zip.sha256
+"""
+from __future__ import annotations
+
+import hashlib
+import os
+import shutil
+import subprocess
+import sys
+import zipfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
+
+from skilldock import __version__  # noqa: E402
+
+
+def sha256_file(path: str) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def main() -> int:
+    dist = os.path.join(ROOT, "dist")
+    work = os.path.join(ROOT, "build", "work")
+    spec_dir = os.path.join(ROOT, "build")
+    app_dir = os.path.join(dist, "SkillDock")
+    for p in (app_dir, work):
+        if os.path.isdir(p):
+            shutil.rmtree(p)
+    os.makedirs(dist, exist_ok=True)
+    os.makedirs(work, exist_ok=True)
+
+    icon = os.path.join(ROOT, "assets", "skilldock.ico")
+    cmd = [
+        sys.executable, "-m", "PyInstaller",
+        "--noconfirm", "--clean", "--windowed",
+        "--name", "SkillDock",
+        "--distpath", dist,
+        "--workpath", work,
+        "--specpath", spec_dir,
+        "--add-data", f"{os.path.join(ROOT, 'config', 'default.json')};config",
+        "--exclude-module", "PIL",
+        "--exclude-module", "numpy",
+        "--exclude-module", "unittest",
+        "--exclude-module", "pytest",
+    ]
+    if os.path.isfile(icon):
+        cmd += ["--icon", icon]
+    cmd.append(os.path.join(ROOT, "run.py"))
+
+    print("running:", " ".join(cmd))
+    proc = subprocess.run(cmd, cwd=ROOT)
+    if proc.returncode != 0:
+        print("PyInstaller 失败，返回码", proc.returncode)
+        return proc.returncode
+
+    exe = os.path.join(app_dir, "SkillDock.exe")
+    if not os.path.isfile(exe):
+        print("未生成可执行文件：", exe)
+        return 2
+
+    zip_name = f"SkillDock-{__version__}-win64-portable.zip"
+    zip_path = os.path.join(dist, zip_name)
+    if os.path.isfile(zip_path):
+        os.remove(zip_path)
+    with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
+        for dp, dns, fns in os.walk(app_dir):
+            for fn in sorted(fns):
+                full = os.path.join(dp, fn)
+                rel = os.path.relpath(full, dist)
+                zf.write(full, rel)
+    digest = sha256_file(zip_path)
+    sha_path = zip_path + ".sha256"
+    with open(sha_path, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(f"{digest}  {zip_name}\n")
+
+    exe_size = os.path.getsize(exe)
+    zip_size = os.path.getsize(zip_path)
+    print(f"\nEXE:   {exe}  ({exe_size / 1024 / 1024:.1f} MB)")
+    print(f"ZIP:   {zip_path}  ({zip_size / 1024 / 1024:.1f} MB)")
+    print(f"SHA256:{digest}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -19,6 +19,8 @@
 | 测试记录 | 完成 | 2026-12-31：`Ran 97 tests in 29.450s — OK`（屏幕占用时）→ 屏幕空闲后 `Ran 105 tests in 24.446s — OK` → 补模拟测试后 **`Ran 118 tests in 28.752s — OK`**（`test_sandbox_regression` 9 + `test_theme_gui` 7 + `test_gui` 4 + 其余 97）；`compileall` 通过；真实扫描仍为公共库 50 / 入口 271 / 异常 0；`data/` 未创建 |
 | 深色实机 GUI 验收 | 完成 | `tests/test_theme_gui.py` 7 项真实 Tk：浅/深控件颜色与 ttk Style、顶栏按钮真实切换、切换后范围/搜索/筛选/选中保持、偏好重启、预演/归档/Agent 选择/共享迁移对话框与 ThemedMenu 配色、主题矩阵（96 组合浅/深结果一致）、切换保留筛选+排序+选中、真实环境深色只读冒烟；全部通过 |
 | 模拟测试补强（沙箱全流程回归 + 演练脚本） | 完成 | `tests/test_sandbox_regression.py` 9 项：种子沙箱（真实 Junction）上 bind/unbind/promote/share/migrate/delete_owned/delete_public + 回滚，校验结果正确、无新断链/越界、恢复后目录快照逐项一致、真实技能目录零变化；`scripts/run_sandbox_drill.py` 8 步演练全部 OK，结束重置干净种子 |
+| Windows 便携版（PyInstaller onedir + zip） | 完成 | `scripts/build_portable.py` → `dist/SkillDock-0.1.0-win64-portable.zip`（11.5 MB）；冻结适配：资源根 `_MEIPASS`、数据目录 `%LOCALAPPDATA%\SkillDock`、exe 旁 `config/local.json`、`--self-test`；干净环境验证 `scripts/verify_portable.py` 全过（默认配置 50/67/252、带 local.json 与源码一致 50/74/271、自检 frozen ok、空目录 0/0/0、真实目录零变化） |
+| 首个公开测试版 | 完成 | GitHub Release `v0.1.0-beta.1`（prerelease）附 zip + sha256；未签名，SmartScreen 提示未知发布者 |
 | 深色截图 `dark_01~dark_09` | **未验（环境禁止屏幕抓取）** | `scripts/capture_screenshots.py --dark` 的截图命令被环境安全策略拦截（不是应用错误）；需在允许截屏的桌面运行后人工查看；本轮未伪造截图 |
 
 > 2026-12-30 的 83 项完整通过记录（含 GUI 4 项）保留有效，但针对深色改动后的 GUI 回归尚未运行；当前完整套件为 101 项（97 非 GUI + 4 GUI）。

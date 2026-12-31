@@ -186,7 +186,7 @@ git log --oneline -5
 - 文档去除本机用户名、真实项目路径与项目名（改为"示例项目 A/B/C/D"）、内部工具名；`scripts/capture_screenshots.py` 选行改为通用条件（不再写死具体技能名）。
 - 真实环境截图 `docs/screenshots/01~04_real_*.png` 移出仓库（本地保留，已 gitignore），仓库只保留沙箱截图 `05~09`。
 - 沙箱项目根目录名改成中性占位名（`skilldock/sandbox.py` 与 `config.py` 的模拟项目布局根），不再沿用本机目录命名。
-- 历史重写：用 `git filter-branch --tree-filter` 对全部提交做同样的字符串替换与真实截图删除、并用脱敏后的 `default.json` 覆盖，然后 `git push --force`。**旧提交哈希全部作废**；文档里 2026-12-30/31 提到的 `2d457fe` 等旧哈希仅保留为历史记录，对应内容已在重写后的提交里。
+- 历史重写：用 `git filter-branch --tree-filter` 对全部提交做同样的字符串替换与真实截图删除、并用脱敏后的 `default.json` 覆盖，然后 `git push --force`。**旧提交哈希全部作废**，重写后的 6 个提交以 `git log` 为准（`ccace1c` 初始版 → `ae9cba9` 忽略工作记录 → `8f482bd` 深色模式 → `82d748b` 深色 GUI 测试 → `1138d4d` 模拟测试 → `62f637a` 脱敏）。
 - 公开后仍保留的风险：GitHub 的 fork / 缓存 / 第三方快照可能残留公开期间抓取的旧对象，无法从本机撤回；如需彻底清除须联系 GitHub Support。
 
 ## 6. 建议 Codex 接手后的第一批动作

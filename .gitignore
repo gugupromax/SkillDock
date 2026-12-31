@@ -26,3 +26,7 @@ docs/screenshots/*_real_*.png
 build/
 dist/
 *.spec
+
+# Local exports and session files
+/outputs/
+*.miora

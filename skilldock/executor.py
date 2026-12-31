@@ -55,13 +55,21 @@ def _do_step(txn: Transaction, plan: OperationPlan, step) -> None:
         src, dst = p["src"], p["dst"]
         txn.rename(src, dst)
         if p.get("record") == "created_dir":
+            created_fp = _fingerprint(dst)
+            if created_fp.skipped_links:
+                raise PreconditionError("目录含嵌套链接，无法安全记录恢复指纹")
             txn.created.append(
                 {
                     "path": paths.norm_path(dst),
                     "kind": "dir",
+                    "digest": created_fp.digest,
                     "move_back_to": paths.norm_path(src) if p.get("move_back") else "",
                 }
             )
+            if plan.op == "to_project":
+                root = os.path.dirname(dst)
+                txn.created[-1].update(project_id=p["project_id"], agent_id=p["agent_id"],
+                    parents=[d for d in txn.created_dirs if d in (root, os.path.dirname(root))])
     elif a == "create_junction":
         txn.create_junction(p["link"], p["target"])
     elif a == "verify_link":
@@ -73,10 +81,25 @@ def _do_step(txn: Transaction, plan: OperationPlan, step) -> None:
         if not os.path.isfile(os.path.join(link, "SKILL.md")):
             raise hashing.VerificationError(f"通过链接无法读取 SKILL.md：{link}")
         txn.log.append(f"链接校验通过：{link} -> {target}")
+    elif a == "project_link":
+        txn.detach_project_link(**p)
+    elif a == "project_entity":
+        if plan.op == "delete_owned":
+            txn.guard.check(p["path"])
+            fp = _fingerprint(p["path"])
+            if fp.skipped_links:
+                raise PreconditionError("项目技能含嵌套链接，拒绝删除")
+            txn.archive_project(**p, digest=fp.digest)
+        else:
+            txn.archive_project(**p, digest=txn.created[-1]["digest"])
     elif a == "archive_link":
         txn.archive_link(p["path"], p["archive_path"])
     elif a == "archive_entity":
         txn.archive_entity(p["path"], p["archive_path"])
+        if plan.op == "to_project":
+            fp = _fingerprint(p["archive_path"])
+            if fp.skipped_links or fp.digest != txn.created[-1]["digest"]:
+                raise PreconditionError("原件在迁移中发生变化，已停止")
     elif a == "repoint_link":
         txn.repoint_link(p["path"], p["old_target"], p["new_target"])
     elif a == "write_manifest":
@@ -93,25 +116,34 @@ def _do_step(txn: Transaction, plan: OperationPlan, step) -> None:
         raise PreconditionError(f"未知步骤动作：{a}")
 
 
+DELETIONS = {"unbind", "delete_owned", "delete_public"}
+
+
 def execute_plan(
     plan: OperationPlan,
     guard: WriteGuard | None,
     *,
+    permanent: bool = False,
     archive_dir: str | None = None,
     fault_injector: Callable[[int, str], bool] | None = None,
 ) -> ExecutionResult:
-    """执行计划。真实环境（environment != sandbox）或 guard 为空时强制拒绝。"""
-    if plan.environment != "sandbox":
-        raise RealWriteForbidden("真实环境只读：已强制禁用写入，仅允许预演计划。")
-    if guard is None:
-        raise RealWriteForbidden("缺少模拟沙箱写保护凭证：拒绝执行。")
+    """执行具备对应环境凭证的计划。"""
+    if guard is None or plan.environment != guard.environment:
+        raise RealWriteForbidden("没有匹配当前环境的写入凭证。")
     if not plan.executable or plan.blocking():
         reasons = "；".join(c.message for c in plan.blocking()) or "计划不可执行"
-        raise PlanNotExecutable(f"计划被阻塞：{reasons}")
+        raise PlanNotExecutable(f"无法继续：{reasons}")
     archive = archive_dir or plan.archive_dir
     if not archive:
         raise PlanNotExecutable("缺少归档目录配置")
+    if guard.environment == "real":
+        guard = guard.for_plan(plan)
     guard.check(archive, follow_final=False)
+    if permanent:
+        if plan.op not in DELETIONS or not plan.txn_id or os.path.basename(plan.txn_id) != plan.txn_id:
+            raise PlanNotExecutable("仅删除和解除入口可选择彻底删除")
+        if paths.lexists(os.path.join(archive, plan.txn_id)):
+            raise PlanNotExecutable("暂存位置已被占用，请重新确认操作")
     txn = Transaction(guard, archive, plan.txn_id, fault_injector)
     try:
         for step in plan.steps:
@@ -119,12 +151,27 @@ def execute_plan(
                 raise InjectedFault(f"故障注入：步骤 {step.index} ({step.action}) {step.description}")
             _do_step(txn, plan, step)
         txn.commit()
-        return ExecutionResult(txn_id=plan.txn_id, status="committed", log=list(txn.log), errors=[], manifest_path=txn.manifest_path)
+
     except Exception as exc:  # noqa: BLE001 - 任意失败都要回滚并报告
         rb_log, rb_errors = txn.rollback()
         status = "rolled_back" if not rb_errors else "failed"
         errors = [f"{type(exc).__name__}: {exc}"] + rb_errors
         return ExecutionResult(txn_id=plan.txn_id, status=status, log=list(txn.log) + rb_log, errors=errors, manifest_path=None)
+
+    if plan.op == "delete_owned":
+        leftovers = [temp for temp, _, _ in txn.project_trash if paths.lexists(temp)]
+        if leftovers:
+            return ExecutionResult(plan.txn_id, "cleanup_failed", list(txn.log),
+                                   [f"已保留归档，项目暂存目录未清除，请检查 {leftovers[0]}"],
+                                   manifest_path=txn.manifest_path)
+    if permanent:
+        try:
+            txn.discard_committed()
+        except Exception as exc:
+            return ExecutionResult(plan.txn_id, "cleanup_failed", list(txn.log),
+                                   [f"操作已提交，暂存内容未完全清除。请检查 {txn.txn_dir}\n{exc}"])
+    return ExecutionResult(plan.txn_id, "committed", list(txn.log),
+                           manifest_path=None if permanent else txn.manifest_path)
 
 
 # ---------------------------------------------------------------------------
@@ -170,15 +217,20 @@ def restore_transaction(
 ) -> ExecutionResult:
     """按归档清单逆序恢复一次已提交事务（仅模拟沙箱）。"""
     if guard is None:
-        raise RealWriteForbidden("真实环境只读：拒绝恢复/写入操作。")
-    txn_dir = guard.check(os.path.join(archive_dir, txn_id), follow_final=False)
+        raise RealWriteForbidden("当前为只读模式，无法恢复或写入。")
+    if not txn_id or txn_id in {".", ".."} or os.path.basename(txn_id) != txn_id or ":" in txn_id:
+        raise PreconditionError("无效归档编号")
+    txn_dir = guard.check(os.path.join(archive_dir, txn_id))
     manifest_path = os.path.join(txn_dir, "manifest.json")
-    if not os.path.isfile(manifest_path):
+    if paths.is_reparse_point(manifest_path) or not os.path.isfile(manifest_path):
         raise PreconditionError(f"找不到归档清单：{manifest_path}")
     with open(manifest_path, "r", encoding="utf-8") as fh:
         manifest: dict[str, Any] = json.load(fh)
+    if guard.environment == "real":
+        guard = guard.for_restore(manifest, txn_id)
+        guard.validate_restore(manifest, txn_id)
     if manifest.get("status") != "committed":
-        raise PreconditionError(f"事务状态为 {manifest.get('status')}，不能重复恢复")
+        raise PreconditionError("此记录无法再次恢复。")
     txn = Transaction(guard, archive_dir, txn_id, fault_injector)
     ops: list[tuple[str, Callable[[], None]]] = []
     for item in reversed(manifest.get("created", [])):
@@ -190,6 +242,8 @@ def restore_transaction(
                     raise PreconditionError(f"待移除的链接不存在：{path}")
                 if paths.link_kind(path) is None:
                     raise PreconditionError(f"待移除项不是链接：{path}")
+                if not target or not paths.same_path(paths.read_link_target(path) or "", target):
+                    raise PreconditionError(f"链接目标已变化，拒绝恢复：{path}")
                 txn.remove_link(path)
             ops.append((f"移除新建链接 {path}", _remove))
         elif kind == "dir":
@@ -204,21 +258,32 @@ def restore_transaction(
                     txn.rename(path, back)
                 ops.append((f"移回目录 {path} -> {back}", _move_back))
             else:
-                def _discard(path=path):
+                def _discard(path=path, created=item):
                     if not paths.is_dir(path):
                         raise PreconditionError(f"待移除的目录不存在：{path}")
-                    txn.move_to_trash(path)
+                    if manifest.get("op") == "to_project":
+                        txn.retire_project_copy(path, created["digest"], created.get("parents", []))
+                    else:
+                        txn.move_to_trash(path)
                 ops.append((f"移除新建目录 {path}", _discard))
     for item in reversed(manifest.get("archived", [])):
         archive_path = item.get("archive_path", "")
         original = item.get("original_path", "")
-        def _restore(archive_path=archive_path, original=original):
+        def _restore(archive_path=archive_path, original=original, record=item):
+            if record["kind"] == "project_link":
+                txn.create_junction(original, record["target"])
+                return
             if not paths.lexists(archive_path):
                 raise PreconditionError(f"归档内容不存在：{archive_path}")
             if paths.lexists(original):
                 raise PreconditionError(f"原位置已被占用，无法恢复：{original}")
             txn.ensure_dir(os.path.dirname(original))
-            txn.rename(archive_path, original)
+            if record.get("source_id"):
+                txn.copy_tree(archive_path, original)
+                if hashing.hash_package(original) != record["digest"]:
+                    raise PreconditionError("恢复副本校验失败")
+            else:
+                txn.rename(archive_path, original)
         ops.append((f"恢复归档项 {original}", _restore))
     for item in reversed(manifest.get("repointed", [])):
         path = item.get("path", "")
@@ -232,6 +297,12 @@ def restore_transaction(
             txn.repoint_link(path, new_target, old_target)
         ops.append((f"恢复链接指向 {path} -> {old_target}", _repoint))
     try:
+        for item in manifest.get("created", []):
+            if item["kind"] == "dir":
+                path = guard.check(item["path"])
+                fp = _fingerprint(path)
+                if fp.skipped_links or fp.digest != item.get("digest"):
+                    raise PreconditionError(f"目录已变化或缺少历史指纹，拒绝恢复：{path}")
         for idx, (label, fn) in enumerate(ops):
             if fault_injector is not None and fault_injector(idx, "restore"):
                 raise InjectedFault(f"恢复故障注入：{label}")
@@ -240,8 +311,17 @@ def restore_transaction(
         manifest["status"] = "restored"
         manifest["restored_at"] = now_iso()
         guard.check(manifest_path, follow_final=False)
-        with open(manifest_path, "w", encoding="utf-8") as fh:
-            json.dump(manifest, fh, ensure_ascii=False, indent=2)
+        import tempfile
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=txn_dir, delete=False) as fh:
+            pending = fh.name
+            try:
+                json.dump(manifest, fh, ensure_ascii=False, indent=2)
+                fh.close()
+                os.replace(pending, manifest_path)
+            finally:
+                fh.close()
+                if os.path.exists(pending):
+                    os.unlink(pending)
         txn.commit()
         return ExecutionResult(txn_id=txn_id, status="committed", log=list(txn.log), errors=[], manifest_path=manifest_path)
     except Exception as exc:  # noqa: BLE001

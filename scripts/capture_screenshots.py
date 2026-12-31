@@ -9,7 +9,7 @@
 - 需要可用的桌面会话；会打开前台窗口并抓屏，请勿在游戏/全屏长测占用屏幕时运行。
 - 本脚本使用系统临时目录里的独立偏好文件与显式 theme 参数，不读取也不修改真实 data/ui_preferences.json。
 - 真实环境窗口只做只读盘点与预演计划截图，不执行任何写入。
-- 模拟沙箱窗口会在 sandbox/demo 内执行一次 delete_public 演示并截图（可恢复，可丢弃）。
+- 模拟沙箱窗口会在独立的临时沙箱内执行一次 delete_public 演示并截图（可恢复，可丢弃）。
 """
 from __future__ import annotations
 
@@ -57,7 +57,12 @@ def grab_window(win: tk.Misc, filename: str, pad: int = 3) -> None:
     bottom = min(screen_h, y + h + pad)
     if right <= left or bottom <= top:
         right, bottom = left + 1, top + 1
-    img = ImageGrab.grab(bbox=(left, top, right, bottom))
+    try:
+        img = ImageGrab.grab(window=ctypes.windll.user32.GetAncestor(win.winfo_id(), 2))
+    except TypeError:
+        img = ImageGrab.grab(bbox=(left, top, right, bottom))
+    if not img.getbbox():
+        raise RuntimeError("无法取得有效窗口截图")
     path = os.path.join(SHOTS, filename)
     img.save(path)
     print("saved", path, img.size, "win", (x, y, w, h))
@@ -75,7 +80,7 @@ def select_row(app: SkillDockApp, predicate) -> None:
 
 def capture_real(theme: str = "light", prefix: str = "") -> None:
     root = tk.Tk()
-    eng = Engine(load_config())
+    eng = Engine(load_config(), manage=True)
     app = SkillDockApp(root, eng, theme=theme, preferences_path=CAPTURE_PREFS)
     root.update()
     root.lift()
@@ -89,6 +94,33 @@ def capture_real(theme: str = "light", prefix: str = "") -> None:
     select_row(app, lambda r: r.kind == "entity")
     grab_window(root, f"{prefix}02_real_public_detail.png")
 
+    if app.nav.exists("protected"):
+        app.select_scope("protected")
+        root.update()
+        select_row(app, lambda r: r.kind == "protected")
+        grab_window(root, f"{prefix}10_real_system_skills.png")
+
+    app.select_scope("overview")
+    app.hide_builtin_btn.invoke()
+    app.category_combo.current(1)
+    app._select_category()
+    if app._filtered_rows:
+        select_row(app, lambda r: r.name == "guanvis" if any(x.name == "guanvis" for x in app._filtered_rows) else True)
+        grab_window(root, f"{prefix}11_real_categories.png")
+        dlg = app._edit_tags()
+        dlg.toggle("常用")
+        dlg.toggle("观远 BI")
+        grab_window(dlg, f"{prefix}12_real_tag_preview.png")
+        dlg.close()
+        app.table.selection_set(app.table.get_children())
+        app._on_table_select()
+        dlg = app._edit_tags()
+        dlg.toggle("待研究")
+        grab_window(dlg, f"{prefix}13_real_batch_preview.png")
+        dlg.close()
+    app.category_combo.current(0)
+    app._select_category()
+    app.hide_builtin_btn.invoke()
     app.select_scope("agent:workbuddy")
     root.update()
     select_row(app, lambda r: r.kind == "link")
@@ -113,7 +145,11 @@ def capture_real(theme: str = "light", prefix: str = "") -> None:
 
 
 def capture_sim(theme: str = "light", prefix: str = "") -> None:
-    sim = os.path.join(ROOT, "sandbox", "demo")
+    with tempfile.TemporaryDirectory(prefix="skilldock-shots-") as sim:
+        _capture_sim(sim, theme, prefix)
+
+
+def _capture_sim(sim: str, theme: str, prefix: str) -> None:
     seed_sandbox(sim, reset=True)
     root = tk.Tk()
     eng = Engine(load_config(sim_root=sim))

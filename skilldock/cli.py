@@ -42,7 +42,7 @@ def _launch_hint() -> str:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="SkillDock", description="SkillDock · 跨 Agent 技能管理器（第一版，只读盘点 + 预演 + 沙箱演练）")
+    p = argparse.ArgumentParser(prog="SkillDock", description="SkillDock · 跨 Agent 技能管理器（桌面管理 + 只读扫描 + 沙箱演练）")
     p.add_argument("--config", default=None, help="配置文件路径（默认 config/default.json）")
     p.add_argument("--sim-root", default=None, metavar="DIR", help="以隔离模拟沙箱目录运行（仅此处允许执行变更）")
     p.add_argument("--seed-sandbox", default=None, metavar="DIR", help="生成一个可丢弃的模拟沙箱（仅允许项目 sandbox/ 或系统临时目录）")
@@ -50,9 +50,17 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--scan-only", action="store_true", help="只做只读盘点并输出摘要，不启动界面")
     p.add_argument("--json", dest="json_path", default=None, metavar="FILE", help="配合 --scan-only 导出完整扫描 JSON")
     p.add_argument("--archive", action="store_true", help="列出归档/恢复事务（只读）")
-    p.add_argument("--theme", choices=["light", "dark"], default=None, help="启动界面时强制主题（同时写入偏好；默认读取已保存偏好，首次为浅色）")
+    p.add_argument("--theme", choices=["light", "dark"], default=None, help="启动界面时强制主题（同时写入偏好；默认读取已保存偏好，首次为深色）")
     p.add_argument("--self-test", action="store_true", help="后台自检：真实只读扫描 + 沙箱目录操作与回滚 + 深色主题切换（不打开可见窗口）")
     p.add_argument("--self-test-out", default=None, metavar="FILE", help="配合 --self-test 把 JSON 结果写入文件")
+    p.add_argument("command", nargs="?", choices=["install", "assign", "library"])
+    p.add_argument("source", nargs="?", help="安装来源或已入库技能名")
+    p.add_argument("--agents", help="客户端 ID，逗号分隔。留空表示不分配")
+    p.add_argument("--library", default="", help="首次安装时指定独立原件库的绝对路径")
+    p.add_argument("--project", default="", help="已登记项目 ID")
+    p.add_argument("--subdir", default="", help="仓库或 ZIP 内技能子目录")
+    p.add_argument("--adopt", default="", help="将客户端自有原件纳入管理，指定原客户端 ID")
+    p.add_argument("--dry-run", action="store_true", help="只检查，不写入")
     return p
 
 
@@ -84,6 +92,38 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     from .engine import Engine
+
+    if args.command:
+        from .sources import source_folder, skill_name
+        from contextlib import nullcontext
+        try:
+            if args.config or args.scan_only or args.archive:
+                raise ValueError("安装命令不能混用其他模式或自定义配置文件")
+            engine = Engine(cfg, manage=not cfg.is_sandbox)
+            lib = engine.library(args.project, args.library)
+            if args.command == "library":
+                import json
+                print(json.dumps({"root": str(lib.root), "skills": lib.records(), "agents": lib.destinations(),
+                                  "projects": {p.id: p.name for p in cfg.projects}}, ensure_ascii=False, indent=2))
+                return 0
+            if not args.source:
+                raise ValueError("请提供技能来源或已安装名称")
+            existing = args.command == "assign"
+            if existing and args.agents is None:
+                raise ValueError("请明确指定 --agents，解除全部使用 --agents=")
+            agents = [a.strip() for a in (args.agents or "").split(",") if a.strip()]
+            context = (nullcontext(lib.root / "skills" / skill_name(args.source)) if existing
+                       else source_folder(args.source, args.subdir))
+            with context as folder:
+                plan = lib.plan(folder, args.source, agents, args.adopt, existing)
+                print(plan.summary())
+                if not args.dry_run:
+                    lib.apply(plan)
+                    print("完成。请在目标客户端新建会话确认加载。")
+            return 0
+        except Exception as exc:
+            print(f"操作未完成：{exc}", file=sys.stderr)
+            return 2
 
     if args.archive:
         eng = Engine(cfg)

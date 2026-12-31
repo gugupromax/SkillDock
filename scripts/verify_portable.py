@@ -1,7 +1,7 @@
 """干净环境验证便携版：解压 zip 到临时目录，剥离 Python 环境变量后运行 EXE。
 
 验证项：
-1. 真实环境只读扫描（`--scan-only --json`）：统计与源码运行一致，且扫描前后真实技能目录列表不变；
+1. 真实环境只读扫描（`--scan-only --json`）：统计与源码运行一致，且扫描前后真实技能目录的文件内容、目录结构和链接指向不变；
 2. 打包自检（`--self-test`）：真实只读预演不可执行 + 沙箱 bind/delete_public/restore + 深色主题切换与弹窗配色；
 3. 空用户目录（模拟一台没有装任何 Agent 的干净机器）：扫描不崩溃、自检仍通过。
 
@@ -48,26 +48,26 @@ def _clean_env(profile: str, local_appdata: str, temp_dir: str) -> dict[str, str
     return env
 
 
+def _tree_state(root: str) -> tuple:
+    """Compare content, empty directories and link targets without traversing links."""
+    from skilldock import hashing, paths
+    if paths.is_reparse_point(root):
+        return ("link", paths.link_kind(root), paths.read_link_target(root))
+    if not paths.lexists(root):
+        return ("absent",)
+    fp = hashing.fingerprint_package(root)
+    links = tuple(sorted((rel, paths.link_kind(os.path.join(root, rel)),
+                          paths.read_link_target(os.path.join(root, rel))) for rel in fp.skipped_links))
+    return ("dir", fp.digest, links)
+
+
 def _listing() -> dict[str, tuple]:
-    """真实技能目录顶层列表（名字/链接类型/链接目标），用于证明只读。"""
     sys.path.insert(0, ROOT)
     from skilldock.config import load_config
-    from skilldock import paths
-
     cfg = load_config()
-    out: dict[str, tuple] = {}
-    for root in [cfg.public_library.path] + [a.skill_dir for a in cfg.agents if a.skill_dir]:
-        try:
-            names = sorted(os.listdir(root))
-        except OSError:
-            out[root] = ()
-            continue
-        items = []
-        for n in names:
-            full = os.path.join(root, n)
-            items.append((n, paths.link_kind(full), paths.read_link_target(full)))
-        out[root] = tuple(items)
-    return out
+    roots = {cfg.public_library.path, *(a.skill_dir for a in cfg.agents if a.skill_dir)}
+    roots.update(path for project in cfg.projects for _, path in project.resolved_entry_dirs())
+    return {root: _tree_state(root) for root in roots if root}
 
 
 def main() -> int:
@@ -166,6 +166,8 @@ def main() -> int:
         se = json.load(open(scan_empty, encoding="utf-8")).get("stats", {})
         report["steps"]["empty_home_scan"]["stats"] = {k: se.get(k) for k in ("public_packages", "packages_total", "entries_total")}
 
+        if any(se.get(k) != 0 for k in ("public_packages", "packages_total", "entries_total")):
+            raise AssertionError("空环境扫描出现意外条目")
         st_empty = os.path.join(out_dir, "selftest_empty.json")
         r = subprocess.run([exe, "--self-test", "--self-test-out", st_empty], cwd=os.path.dirname(exe), env=env_b, capture_output=True, text=True, timeout=300)
         ste = json.load(open(st_empty, encoding="utf-8")) if os.path.isfile(st_empty) else {}
@@ -177,7 +179,7 @@ def main() -> int:
         after = _listing()
         report["steps"]["real_dirs_unchanged"] = before == after
         if before != after:
-            raise AssertionError("验证期间真实技能目录列表发生变化")
+            raise AssertionError("验证期间技能目录内容或链接发生变化")
         report["ok"] = True
     except Exception as exc:  # noqa: BLE001
         report["errors"].append(f"{type(exc).__name__}: {exc}")

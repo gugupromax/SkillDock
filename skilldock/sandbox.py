@@ -5,7 +5,7 @@
 from __future__ import annotations
 
 import os
-import shutil
+from pathlib import Path
 import tempfile
 
 from . import hashing, paths
@@ -65,7 +65,25 @@ def _is_safe_sandbox_root(root: str) -> bool:
         paths.norm_path(EXE_DIR / "sandbox"),
         paths.norm_path(tempfile.gettempdir()),
     ]
-    return any(paths.is_within(root_p, a, strict=True) for a in allowed)
+    return (paths.same_path(root_p, paths.resolve_real(root_p))
+            and any(paths.is_within(root_p, a, strict=True) for a in allowed))
+
+
+def _marker(root: str) -> Path:
+    return Path(root) / SANDBOX_META_DIR / "sandbox-v1.txt"
+
+
+def _owned(root: str) -> bool:
+    marker = _marker(root)
+    try:
+        for directory in (marker.parent, Path(root) / "home"):
+            if paths.is_reparse_point(directory) or not directory.is_dir():
+                return False
+        return (not paths.is_reparse_point(marker) and marker.is_file()
+                and marker.stat().st_size < 4096
+                and marker.read_text(encoding="utf-8") == "SkillDock-v1\n" + paths.canon(root))
+    except (OSError, UnicodeError):
+        return False
 
 
 def seed_sandbox(sim_root: str, *, reset: bool = False) -> dict:
@@ -76,6 +94,8 @@ def seed_sandbox(sim_root: str, *, reset: bool = False) -> dict:
     if os.path.isdir(root) and os.listdir(root):
         if not reset:
             raise FileExistsError(f"模拟根已存在且非空：{root}（如需重建请传 reset=True）")
+        if not _owned(root):
+            raise PermissionError("无法确认沙箱归属，拒绝重置。请使用新的空目录。")
         hashing.remove_tree(root)
     os.makedirs(root, exist_ok=True)
     home = os.path.join(root, "home")
@@ -148,4 +168,5 @@ def seed_sandbox(sim_root: str, *, reset: bool = False) -> dict:
 
     _write(os.path.join(home, SANDBOX_GUIDE_REL), GUIDE_TEMPLATE)
 
+    _marker(root).write_text("SkillDock-v1\n" + paths.canon(root), encoding="utf-8")
     return {"sim_root": root, "home": home, "public": public, "guide": os.path.join(home, SANDBOX_GUIDE_REL)}

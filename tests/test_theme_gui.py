@@ -105,6 +105,49 @@ class ThemeGuiTests(SandboxFixture):
         for label, (widget, option, expected) in checks.items():
             self.assertEqual(_norm_color(style.lookup(widget, option)), _norm_color(expected), f"{label} 不符合深色主题")
 
+    def test_confirmation_and_archive_labels(self):
+        from unittest.mock import patch
+        engine = self.app.engine
+        beta = next(r for r in engine.rows("public") if r.name == "beta")
+        plan = engine.plan(OperationRequest(op="bind", package_id=beta.package_id, agent_id="workbuddy"))
+        self.assertTrue(plan.executable, plan.conflicts)
+        with patch.object(engine, "managing", True):
+            dlg = PlanDialog(self.tk_root, self.app, plan)
+            self.assertTrue(dlg.title().startswith("确认操作"))
+            self.assertEqual(dlg.exec_btn.cget("text"), "确认执行")
+            with patch("skilldock.ui.dialogs.messagebox.askyesno", return_value=False), patch.object(engine, "execute") as execute:
+                dlg.exec_btn.invoke()
+                execute.assert_not_called()
+            dlg.close()
+        self.assertEqual(engine.execute(plan).status, "committed")
+        archive = ArchiveDialog(self.tk_root, self.app)
+        self.assertEqual(archive.tree.set(archive.tree.get_children()[0], "op"), "绑定技能")
+        archive.close()
+
+    def test_picker_footer_visible(self):
+        self.tk_root.deiconify()
+        self.tk_root.update()
+        picker = AgentPickerDialog(self.tk_root, self.app.engine.scan, "绑定到 Agent",
+                                   "把公共原件 verification-loop 绑定到哪个 Agent？（将创建 Junction，不复制文件）")
+        self.assertEqual(picker.preview_btn.cget("text"), "下一步")
+        self.assertEqual(picker.hint.cget("text"), "下一步确认绑定信息")
+        for size in ("520x420", "740x540"):
+            picker.geometry(size)
+            picker.update()
+            for item in (picker.preview_btn, picker.cancel_btn, picker.hint):
+                self.assertTrue(item.winfo_ismapped())
+                self.assertGreaterEqual(item.winfo_height(), item.winfo_reqheight())
+                self.assertGreaterEqual(item.winfo_width(), item.winfo_reqwidth())
+                self.assertLessEqual(item.winfo_rooty()+item.winfo_height(), picker.winfo_rooty()+picker.winfo_height())
+                self.assertGreaterEqual(item.winfo_rooty(), picker.tree.winfo_rooty()+picker.tree.winfo_height())
+            last = picker.tree.get_children()[-1]
+            picker.tree.see(last)
+            picker.update()
+            self.assertTrue(picker.tree.bbox(last))
+        picker.tree.selection_set(last)
+        picker.preview_btn.invoke()
+        self.assertEqual(picker.result, picker.agents[-1].id)
+
     def test_light_theme_applied_to_widgets_and_ttk(self) -> None:
         p = LIGHT_PALETTE
         self.assertEqual(self.app.theme_mode, "light")
@@ -233,7 +276,8 @@ class ThemeGuiTests(SandboxFixture):
 
     def test_theme_matrix_scopes_filters_sort_same_in_both_themes(self) -> None:
         self.project_skill("proj-alpha", "proj-skill")
-        self.app._on_refresh()  # 新加的项目技能需重新扫描
+        self.app.engine.refresh()
+        self.app._refresh_all()
         self.tk_root.update()
 
         self.app.apply_theme_mode("light", persist=False)

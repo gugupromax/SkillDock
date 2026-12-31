@@ -277,24 +277,7 @@ class SeededSandboxDrillTests(unittest.TestCase):
 
     # ---- 9. 真实环境在整个演练期间未被写入 ----
     def test_real_environment_untouched_by_drill(self) -> None:
-        real = load_config()
-
-        def listing() -> dict[str, tuple]:
-            out: dict[str, tuple] = {}
-            roots = [real.public_library.path] + [a.skill_dir for a in real.agents if a.skill_dir]
-            for root in roots:
-                try:
-                    entries = sorted(os.listdir(root))
-                except OSError:
-                    out[root] = ()
-                    continue
-                items = []
-                for name in entries:
-                    full = os.path.join(root, name)
-                    items.append((name, paths.link_kind(full), paths.read_link_target(full)))
-                out[root] = tuple(items)
-            return out
-
+        from scripts.verify_portable import _listing as listing
         before = listing()
         # 在沙箱里跑一轮会产生写入的操作
         row = self.row("public", "beta")

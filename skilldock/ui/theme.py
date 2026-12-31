@@ -19,39 +19,39 @@ from typing import Any
 
 LIGHT_PALETTE: dict[str, str] = {
     # 基础层级
-    "bg": "#F3F4F6",
+    "bg": "#E7EBEF",
     "panel": "#FFFFFF",
-    "panel_alt": "#F9FAFB",
-    "panel_hover": "#F3F6FA",
+    "panel_alt": "#F5F7F8",
+    "panel_hover": "#F0F5F6",
     "border": "#E5E7EB",
-    "border_strong": "#D1D5DB",
+    "border_strong": "#DCE2E6",
     # 文本
     "text": "#111827",
     "muted": "#5F6B7A",
-    "subtle": "#8A94A6",
+    "subtle": "#657580",
     # 强调色（浅色沿用蓝色）
-    "accent": "#2563EB",
-    "accent_hover": "#1D4ED8",
-    "accent_fill": "#2563EB",
-    "accent_fill_hover": "#1D4ED8",
+    "accent": "#007262",
+    "accent_hover": "#005C50",
+    "accent_fill": "#007262",
+    "accent_fill_hover": "#005C50",
     "on_accent": "#FFFFFF",
-    "accent_soft": "#DBEAFE",
-    "accent_soft_fg": "#1D4ED8",
-    "heading": "#1D4ED8",
+    "accent_soft": "#DDF3EF",
+    "accent_soft_fg": "#006455",
+    "heading": "#006D61",
     # 顶栏
-    "header_bg": "#0F172A",
-    "header_fg": "#F8FAFC",
-    "header_sub": "#94A3B8",
+    "header_bg": "#F8FAFB",
+    "header_fg": "#182429",
+    "header_sub": "#51636B",
     "header_line": "#0F172A",
-    "header_btn_bg": "#1E293B",
-    "header_btn_fg": "#F8FAFC",
-    "header_btn_hover": "#334155",
+    "header_btn_bg": "#F8FAFB",
+    "header_btn_fg": "#34474F",
+    "header_btn_hover": "#E5ECF0",
     # 输入 / 下拉
     "input_bg": "#FFFFFF",
     "input_fg": "#111827",
     "input_border": "#D1D5DB",
-    "input_focus": "#2563EB",
-    "placeholder": "#6B7280",
+    "input_focus": "#007262",
+    "placeholder": "#5D6C75",
     # 菜单（自绘 ThemedMenu）
     "menu_bg": "#FFFFFF",
     "menu_fg": "#111827",
@@ -62,21 +62,21 @@ LIGHT_PALETTE: dict[str, str] = {
     "preview_bg": "#FBFCFD",
     "preview_border": "#E5E7EB",
     # 表格 / 选择
-    "select_bg": "#DBEAFE",
-    "select_fg": "#111827",
-    "row_odd": "#FAFAFB",
+    "select_bg": "#D8EFEA",
+    "select_fg": "#064B43",
+    "row_odd": "#FFFFFF",
     "row_even": "#FFFFFF",
-    "table_head_bg": "#F3F4F6",
-    "table_head_fg": "#5B6472",
+    "table_head_bg": "#F6F8F9",
+    "table_head_fg": "#53616B",
     "table_head_hover": "#E5E7EB",
     # 滚动条
     "scroll_bg": "#E5E7EB",
     "scroll_trough": "#FFFFFF",
     "scroll_arrow": "#6B7280",
     # 按钮
-    "btn_bg": "#FFFFFF",
+    "btn_bg": "#F4F6F7",
     "btn_fg": "#111827",
-    "btn_hover": "#EEF2F7",
+    "btn_hover": "#E6ECEE",
     "btn_disabled_bg": "#F9FAFB",
     "btn_disabled_fg": "#9CA3AF",
     # 语义状态（琥珀/红/绿/蓝）
@@ -89,7 +89,7 @@ LIGHT_PALETTE: dict[str, str] = {
     "warn_soft": "#FEF3C7",
     "ok": "#047857",
     "ok_soft": "#D1FAE5",
-    "info": "#1D4ED8",
+    "info": "#005C50",
     "info_soft": "#DBEAFE",
     # 严重度标签（胶囊）
     "severity_ok_fg": "#047857",
@@ -98,7 +98,7 @@ LIGHT_PALETTE: dict[str, str] = {
     "severity_warn_bg": "#FEF3C7",
     "severity_error_fg": "#B91C1C",
     "severity_error_bg": "#FEE2E2",
-    "severity_info_fg": "#1D4ED8",
+    "severity_info_fg": "#005C50",
     "severity_info_bg": "#DBEAFE",
     # 顶栏模式徽章
     "mode_sandbox_bg": "#065F46",
@@ -109,77 +109,77 @@ LIGHT_PALETTE: dict[str, str] = {
 
 DARK_PALETTE: dict[str, str] = {
     # 深灰层级：窗口底 < 状态栏 < 面板 < 悬停/奇数行
-    "bg": "#101318",
-    "panel": "#171C24",
-    "panel_alt": "#131820",
-    "panel_hover": "#202833",
-    "border": "#2A3340",
-    "border_strong": "#3B4757",
+    "bg": "#2A2D32",
+    "panel": "#191B20",
+    "panel_alt": "#14161A",
+    "panel_hover": "#23272D",
+    "border": "#2B2F35",
+    "border_strong": "#373D43",
     # 文本：主文本偏冷白，次文本保持足够对比度
-    "text": "#E7EEF5",
-    "muted": "#9BAAB8",
-    "subtle": "#6F7F8F",
+    "text": "#E0E4E9",
+    "muted": "#ADB5C0",
+    "subtle": "#959FAA",
     # 青绿强调
-    "accent": "#2DD4BF",
+    "accent": "#57D7BB",
     "accent_hover": "#5EEAD4",
-    "accent_fill": "#0F766E",
+    "accent_fill": "#116C5E",
     "accent_fill_hover": "#115E59",
     "on_accent": "#F0FDFA",
-    "accent_soft": "#0E3B36",
-    "accent_soft_fg": "#5EEAD4",
-    "heading": "#5EEAD4",
+    "accent_soft": "#203F3B",
+    "accent_soft_fg": "#81E1C9",
+    "heading": "#88DDCB",
     # 顶栏：比窗口更深，底边一条低饱和青绿线作为强调
-    "header_bg": "#0B0F14",
-    "header_fg": "#F1F5F9",
-    "header_sub": "#8FA3B0",
+    "header_bg": "#121418",
+    "header_fg": "#F2F4F6",
+    "header_sub": "#A6AEB7",
     "header_line": "#115E59",
-    "header_btn_bg": "#1B2430",
-    "header_btn_fg": "#E7EEF5",
-    "header_btn_hover": "#263241",
+    "header_btn_bg": "#121418",
+    "header_btn_fg": "#C2C9D2",
+    "header_btn_hover": "#2A2E35",
     # 输入 / 下拉
-    "input_bg": "#0F141A",
-    "input_fg": "#E7EEF5",
-    "input_border": "#33404F",
+    "input_bg": "#202329",
+    "input_fg": "#EFF2F6",
+    "input_border": "#34393F",
     "input_focus": "#2DD4BF",
-    "placeholder": "#7C8B9A",
+    "placeholder": "#99A3AF",
     # 菜单：自绘深色弹出层，悬停为深青绿
-    "menu_bg": "#1A212B",
-    "menu_fg": "#E7EEF5",
+    "menu_bg": "#202329",
+    "menu_fg": "#EBEFF1",
     "menu_active_bg": "#134E4A",
     "menu_active_fg": "#F0FDFA",
     "menu_disabled_fg": "#6F7F8F",
     # 只读预览（比面板更深一档，像代码查看器）
-    "preview_bg": "#0D1218",
+    "preview_bg": "#15171B",
     "preview_border": "#2A3340",
     # 表格 / 选择：选中态用深青绿而不是亮蓝
-    "select_bg": "#134E4A",
-    "select_fg": "#ECFDF5",
-    "row_odd": "#1A2029",
-    "row_even": "#171C24",
-    "table_head_bg": "#1D242E",
-    "table_head_fg": "#A9B8C6",
+    "select_bg": "#20423F",
+    "select_fg": "#E5FFF8",
+    "row_odd": "#191B20",
+    "row_even": "#191B20",
+    "table_head_bg": "#1F2228",
+    "table_head_fg": "#B3BBC5",
     "table_head_hover": "#26303C",
     # 滚动条
-    "scroll_bg": "#33404F",
-    "scroll_trough": "#171C24",
+    "scroll_bg": "#393D45",
+    "scroll_trough": "#191B20",
     "scroll_arrow": "#9BAAB8",
     # 按钮
-    "btn_bg": "#1D2530",
+    "btn_bg": "#25282E",
     "btn_fg": "#E7EEF5",
-    "btn_hover": "#28323F",
-    "btn_disabled_bg": "#171C24",
-    "btn_disabled_fg": "#5B6A79",
+    "btn_hover": "#30353D",
+    "btn_disabled_bg": "#191B20",
+    "btn_disabled_fg": "#8893A2",
     # 语义状态：琥珀色提示、柔和红、青绿成功、青绿信息
     "danger": "#F87171",
     "danger_soft": "#3A1A1E",
     "danger_fill": "#B91C1C",
     "danger_fill_hover": "#991B1B",
     "on_danger": "#FEE2E2",
-    "warn": "#FBBF24",
+    "warn": "#EAC17A",
     "warn_soft": "#3A2A0E",
     "ok": "#34D399",
     "ok_soft": "#0F2F26",
-    "info": "#5EEAD4",
+    "info": "#9DC1E7",
     "info_soft": "#0E3B36",
     # 严重度标签（胶囊）
     "severity_ok_fg": "#34D399",
@@ -199,7 +199,7 @@ DARK_PALETTE: dict[str, str] = {
 
 THEMES: dict[str, dict[str, str]] = {"light": LIGHT_PALETTE, "dark": DARK_PALETTE}
 THEME_LABELS: dict[str, str] = {"light": "浅色", "dark": "深色"}
-DEFAULT_THEME = "light"
+DEFAULT_THEME = "dark"
 
 # 这两个字典对象必须保持不变（原地更新），外部模块按引用导入。
 PALETTE: dict[str, str] = {}
@@ -244,13 +244,13 @@ def is_dark() -> bool:
 
 FONT_FAMILY = "Microsoft YaHei UI"
 FONT_UI = (FONT_FAMILY, 10)
-FONT_SMALL = (FONT_FAMILY, 9)
-FONT_TINY = (FONT_FAMILY, 8)
-FONT_BOLD = (FONT_FAMILY, 10, "bold")
-FONT_TITLE = (FONT_FAMILY, 17, "bold")
-FONT_SECTION = (FONT_FAMILY, 10, "bold")
-FONT_DETAIL_TITLE = (FONT_FAMILY, 13, "bold")
-FONT_MONO = ("Consolas", 9)
+FONT_SMALL = (FONT_FAMILY, -14)
+FONT_TINY = (FONT_FAMILY, -12)
+FONT_BOLD = (FONT_FAMILY, -14, "bold")
+FONT_TITLE = ("Segoe UI", -20, "bold")
+FONT_SECTION = (FONT_FAMILY, -16, "bold")
+FONT_DETAIL_TITLE = ("Microsoft YaHei UI", -18, "bold")
+FONT_MONO = ("Consolas", -14)
 
 # 初始化默认（浅色）调色板
 set_theme(DEFAULT_THEME)
@@ -297,7 +297,7 @@ def apply_theme(root: tk.Misc) -> ttk.Style:
     style.configure(
         "TButton",
         font=FONT_SMALL,
-        padding=(7, 4),
+        padding=(8, 5), width=0,
         background=p["btn_bg"],
         foreground=p["btn_fg"],
         bordercolor=p["border_strong"],
@@ -315,7 +315,7 @@ def apply_theme(root: tk.Misc) -> ttk.Style:
     style.configure(
         "Accent.TButton",
         font=FONT_SMALL,
-        padding=(10, 4),
+        padding=(10, 5), width=0,
         background=p["accent_fill"],
         foreground=p["on_accent"],
         bordercolor=p["accent_fill"],
@@ -332,7 +332,7 @@ def apply_theme(root: tk.Misc) -> ttk.Style:
     style.configure(
         "Danger.TButton",
         font=FONT_SMALL,
-        padding=(10, 4),
+        padding=(10, 5), width=0,
         background=p["danger_fill"],
         foreground=p["on_danger"],
         bordercolor=p["danger_fill"],
@@ -351,7 +351,7 @@ def apply_theme(root: tk.Misc) -> ttk.Style:
         background=p["panel"],
         fieldbackground=p["panel"],
         foreground=p["text"],
-        rowheight=34,
+        rowheight=33,
         font=FONT_SMALL,
         borderwidth=0,
         relief="flat",
@@ -365,9 +365,9 @@ def apply_theme(root: tk.Misc) -> ttk.Style:
         "Treeview.Heading",
         background=p["table_head_bg"],
         foreground=p["table_head_fg"],
-        font=(FONT_FAMILY, 9, "bold"),
+        font=FONT_TINY,
         relief="flat",
-        padding=(8, 7),
+        padding=(6, 8),
         bordercolor=p["border"],
     )
     style.map("Treeview.Heading", background=[("active", p["table_head_hover"])])
@@ -379,7 +379,7 @@ def apply_theme(root: tk.Misc) -> ttk.Style:
         bordercolor=p["input_border"],
         lightcolor=p["input_border"],
         darkcolor=p["input_border"],
-        padding=5,
+        padding=(6, 5), arrowsize=12,
         font=FONT_SMALL,
     )
     style.map("TEntry", fieldbackground=[("readonly", p["input_bg"])], foreground=[("readonly", p["input_fg"])])
@@ -407,10 +407,11 @@ def apply_theme(root: tk.Misc) -> ttk.Style:
     )
 
     style.configure("TPanedwindow", background=p["bg"])
-    style.configure("Sash", sashthickness=4, gripcount=0, background=p["bg"])
+    style.configure("Sash", sashthickness=2, gripcount=0, background=p["border"])
     for orient in ("Vertical", "Horizontal"):
         style.configure(
             f"{orient}.TScrollbar",
+            arrowsize=9, gripcount=0, width=9,
             background=p["scroll_bg"],
             troughcolor=p["scroll_trough"],
             bordercolor=p["scroll_trough"],
@@ -423,9 +424,51 @@ def apply_theme(root: tk.Misc) -> ttk.Style:
         style.configure("TSeparator", background=p["border"])
     except tk.TclError:
         pass
+    style.layout("Treeview", [("Treeview.treearea", {"sticky":"nswe"})])
+    style.layout("Treeview.Heading", [("Treeheading.cell", {"sticky":"nswe"}),
+                  ("Treeheading.padding", {"sticky":"nswe","children":[("Treeheading.text", {"sticky":"we"})]})])
+    style.configure("Nav.Treeview", background=p["panel_alt"], fieldbackground=p["panel_alt"],
+                    foreground=p["text"], rowheight=36, indent=9, font=FONT_SMALL)
+    style.map("Nav.Treeview", background=[("selected",p["accent_soft"])],
+              foreground=[("selected",p["accent_soft_fg"])])
+    for orient in ("Vertical","Horizontal"):
+        style.layout(f"{orient}.TScrollbar", [(f"{orient}.Scrollbar.trough", {
+            "sticky":"nswe", "children":[(f"{orient}.Scrollbar.thumb", {"sticky":"nswe"})]})])
     return style
 
 
 def severity_colors(severity: str) -> tuple[str, str]:
     """返回（前景色，背景色）；未知严重度退回 info。"""
     return SEVERITY_COLORS.get(severity, SEVERITY_COLORS["info"])
+
+def apply_window_frame(window: tk.Tk | tk.Toplevel) -> None:
+    """Keep the native resize frame, caption buttons and Windows snap support."""
+    if window.tk.call("tk", "windowingsystem") != "win32":
+        return
+    import ctypes as ct
+    from ctypes import wintypes as wt
+
+    try:
+        ancestor = ct.windll.user32.GetAncestor
+        ancestor.argtypes = [wt.HWND, wt.UINT]
+        ancestor.restype = wt.HWND
+        hwnd = ancestor(window.winfo_id(), 2)  # GA_ROOT, not the dialog owner
+        if not hwnd:
+            return
+        set_attr = ct.windll.dwmapi.DwmSetWindowAttribute
+        set_attr.argtypes = [wt.HWND, wt.DWORD, ct.c_void_p, wt.DWORD]
+        set_attr.restype = ct.c_long
+
+        def put(attribute, value):
+            data = wt.DWORD(value)
+            return set_attr(hwnd, attribute, ct.byref(data), ct.sizeof(data))
+
+        dark = int(get_theme() == "dark")
+        if put(20, dark) != 0:  # DWMWA_USE_IMMERSIVE_DARK_MODE
+            put(19, dark)  # Older Windows 10
+        # Windows 11 border, caption and caption text. Older builds ignore these.
+        for attr, key in ((34, "border"), (35, "header_bg"), (36, "header_fg")):
+            rgb = bytes.fromhex(PALETTE[key][1:])
+            put(attr, int.from_bytes(rgb, "little"))  # COLORREF
+    except (AttributeError, OSError, tk.TclError):
+        return

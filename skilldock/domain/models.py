@@ -265,6 +265,7 @@ class ScanResult:
     packages: dict[str, Package] = field(default_factory=dict)
     entries: dict[str, SkillEntry] = field(default_factory=dict)
     guide: dict[str, KnownUsage] = field(default_factory=dict)
+    guide_by_package: dict[str, KnownUsage] = field(default_factory=dict)
     references: dict[str, list[Reference]] = field(default_factory=dict)
     stats: dict[str, Any] = field(default_factory=dict)
     warnings: list[str] = field(default_factory=list)
@@ -321,15 +322,19 @@ class Row:
     package_id: str | None = None
     link_type: str = ""
     target: str = ""
+    categories: tuple[str, ...] = ()
 
 
 @dataclass
 class OperationRequest:
-    op: str  # bind | unbind | delete_owned | delete_public | promote | share | migrate
+    op: str  # bind | unbind | delete_owned | delete_public | promote | share | migrate | to_project
     entry_id: str | None = None
     package_id: str | None = None
     agent_id: str | None = None
     mode: str = ""  # share | migrate（Agent -> Agent 时明确区分）
+    project_id: str | None = None
+    package_ids: tuple[str, ...] = ()
+    entry_ids: tuple[str, ...] = ()
 
 
 @dataclass

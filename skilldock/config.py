@@ -371,3 +371,25 @@ def make_user_project_id(root: str) -> str:
     slug = re.sub(r"[^a-z0-9]+", "-", os.path.basename(paths.norm_path(root)).casefold()).strip("-") or "project"
     digest = hashlib.sha1(paths.canon(root).encode("utf-8")).hexdigest()[:6]
     return f"user-{slug}-{digest}"
+
+
+def project_skill_dir(cfg, project_id, agent_id):
+    """Resolve one registered, standard project entry without following redirects."""
+    project = cfg.project(project_id)
+    if not project or not os.path.isdir(project.root):
+        raise ValueError("目标项目不存在，请先添加项目并确认目录可访问")
+    expected = {d.agent_id: d.rel_path for d in default_entry_dirs()}.get(agent_id)
+    dirs = [path for ed, path in project.resolved_entry_dirs() if ed.agent_id == agent_id]
+    root = paths.norm_path(project.root)
+    if not expected or len(dirs) != 1 or not paths.same_path(dirs[0], os.path.join(root, expected)):
+        raise ValueError("请选择已登记的标准项目技能目录")
+    dest = dirs[0]
+    protected = [cfg.public_library.path, cfg.archive_dir, *(a.skill_dir for a in cfg.agents)]
+    if (paths.same_path(root, cfg.home) or os.path.dirname(root) == root or root.startswith("\\\\") or
+            any(paths.is_within(dest, p) or paths.is_within(p, dest) for p in protected)):
+        raise ValueError("项目入口与全局技能目录或归档区域重叠")
+    for path in (root, os.path.dirname(dest), dest):
+        if (not paths.same_path(paths.resolve_real(path), path) or paths.is_reparse_point(path)
+                or (paths.lexists(path) and not os.path.isdir(path))):
+            raise ValueError(f"项目路径经过链接或被文件占用：{path}")
+    return dest

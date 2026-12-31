@@ -87,10 +87,10 @@ class Drill:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="SkillDock 模拟沙箱演练")
-    ap.add_argument("--sim-root", default="", help="沙箱根（默认 sandbox/demo）")
+    ap.add_argument("--sim-root", default="", help="沙箱根（默认 sandbox/drill-011）")
     ap.add_argument("--keep", action="store_true", help="保留演练后的沙箱目录（默认结束时清空为干净种子）")
     args = ap.parse_args()
-    root = paths.norm_path(args.sim_root or os.path.join(ROOT, "sandbox", "demo"))
+    root = paths.norm_path(args.sim_root or os.path.join(ROOT, "sandbox", "drill-011"))
     if not paths.is_within(root, os.path.join(ROOT, "sandbox"), strict=True):
         # 非项目 sandbox/ 时仅允许临时目录，交给 seed_sandbox 校验
         pass

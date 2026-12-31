@@ -1,8 +1,8 @@
 """界面偏好（主题）持久化：只写 SkillDock 自己的数据目录，不触碰真实技能目录。
 
 偏好文件：
-- 真实环境：<项目>/data/ui_preferences.json（已被 .gitignore 忽略）
-- 模拟沙箱：<sim_root>/.skilldock/ui_preferences.json
+- 真实环境：<项目>/data/ui_preferences_rc.json（已被 .gitignore 忽略）
+- 模拟沙箱：<sim_root>/.skilldock/ui_preferences_rc.json
 """
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from typing import Any
 from .theme import DEFAULT_THEME, THEME_LABELS, THEMES
 
 THEME_CHOICES = ("light", "dark")
-PREFERENCES_FILENAME = "ui_preferences.json"
+PREFERENCES_FILENAME = "ui_preferences_rc.json"
 
 
 def normalize_theme(value: Any) -> str | None:
@@ -69,7 +69,7 @@ def save_theme_preference(path: str | os.PathLike[str], theme: str) -> str:
 
 
 def resolve_initial_theme(path: str | os.PathLike[str] | None, override: str | None = None) -> str:
-    """启动主题：显式 override（如 --theme）> 已保存偏好 > 默认浅色。"""
+    """启动主题：显式 override（如 --theme）> 已保存偏好 > 默认深色。"""
     forced = normalize_theme(override)
     if forced is not None:
         return forced

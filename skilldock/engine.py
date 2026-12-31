@@ -4,11 +4,14 @@ UI 不直接操作文件系统，只调用 Engine。
 """
 from __future__ import annotations
 
+import copy
 import json
 import os
 from typing import Any
 
 from . import paths
+from .categories import classify, OTHER, CATEGORIES
+from .tags import TagStore, combine, parse_tags
 from .config import (
     PROJECT_ROOT,
     AppConfig,
@@ -38,8 +41,10 @@ from .domain.models import (
     jsonable,
 )
 from .executor import execute_plan, list_archive, restore_transaction
-from .filesystem import RealWriteForbidden, WriteGuard
-from .metadata import find_guide_usage, read_skill_preview
+from .filesystem import GuardError, RealWriteForbidden, WriteGuard
+from .management import ManagementGuard
+from .metadata import read_skill_preview
+from .usage_examples import EXAMPLES
 from .planner import Planner
 from .scanner import scan_environment
 
@@ -47,12 +52,23 @@ MODE_SHORT = {"native": "原生", "link": "链接", "own": "自有", "protected"
 _KIND_ORDER = {"entity": 0, "link": 1, "protected": 2, "native": 3, "unknown": 4}
 
 
+def _codex_builtin(pkg: Package | None) -> bool:
+    return bool(pkg and pkg.protected and pkg.owner_id == "codex"
+                and os.path.basename(os.path.dirname(pkg.canonical_path)).casefold() == ".system")
+
+
 class Engine:
-    def __init__(self, cfg: AppConfig, *, auto_scan: bool = True):
+    def __init__(self, cfg: AppConfig, *, auto_scan: bool = True, manage: bool = False):
         self.cfg = cfg
+        self.tag_store = TagStore(cfg.data_dir)
         self.overlay = load_overlay(cfg.overlay_path)
         apply_overlay(cfg, self.overlay)
         self.guard: WriteGuard | None = self._make_guard() if cfg.is_sandbox else None
+        self.managing = manage and cfg.mode == "real" and cfg.policy.get("allow_real_mutations") is True
+        self._pending = None
+        if self.managing:
+            cfg.archive_dir = paths.norm_path(os.path.join(os.environ["LOCALAPPDATA"], "SkillDock", "archive"))
+            self.guard = ManagementGuard(cfg)
         self.scan: ScanResult | None = None
         self.planner: Planner | None = None
         if auto_scan:
@@ -61,6 +77,14 @@ class Engine:
     # ------------------------------------------------------------------
     # 生命周期
     # ------------------------------------------------------------------
+    def batch_library(self):
+        from .batch_library import BatchLibrary
+        return BatchLibrary(self.library())
+
+    def library(self, project="", custom=""):
+        from .library import Library
+        return Library(self, project, custom)
+
     def _make_guard(self) -> WriteGuard:
         real = load_config()
         # 注意：不把整个用户主目录加入拒绝列表（系统临时目录位于其下，测试沙箱在临时目录中）；
@@ -80,9 +104,56 @@ class Engine:
         return WriteGuard(self.cfg.sim_root or "", deny_roots=deny)
 
     def refresh(self) -> ScanResult:
-        self.scan = scan_environment(self.cfg)
-        self.planner = Planner(self.cfg, self.scan)
+        return self.accept_scan(self.scan_snapshot())
+
+    def scan_snapshot(self, cfg: AppConfig | None = None) -> ScanResult:
+        return scan_environment(cfg or self.cfg)
+
+    def accept_scan(self, result: ScanResult) -> ScanResult:
+        self.scan = result
+        self._usage = {pkg.id: self._usage_text(pkg) for pkg in result.packages.values()}
+        self._automatic = {
+            p.id: classify(p.name, p.declared_name, p.description, self._usage[p.id][0], extra=p.extra)
+            for p in result.packages.values()
+        }
+        self._reload_tags()
+        self.planner = Planner(self.cfg, self.scan, manage=self.managing)
         return self.scan
+
+    def _reload_tags(self):
+        import sqlite3
+        self.tag_error = ""
+        try:
+            self._manual = self.tag_store.load()
+        except (OSError, sqlite3.Error, ValueError, TypeError) as exc:
+            self._manual = {}
+            self.tag_error = f"标签读取失败，请检查本地标签文件：{exc}"
+        self._tag_keys = {pkg.id: paths.canon(pkg.canonical_path) for pkg in self.scan.packages.values()}
+        self._categories = {pid: self._manual.get(key, self._automatic[pid]) for pid, key in self._tag_keys.items()}
+        extra = {tag for tags in self._categories.values() for tag in tags} - set(CATEGORIES)
+        self.tag_choices = (*CATEGORIES, *sorted(extra, key=str.casefold))
+
+    def manual_tags(self, pid):
+        return self._tag_keys.get(pid) in self._manual
+
+    def edit_tags(self, ids, action, text=""):
+        if self.tag_error:
+            raise ValueError(self.tag_error)
+        tags = parse_tags(text, self.tag_choices)
+        if not tags and action != "reset":
+            raise ValueError("请填写至少一个标签，或选择恢复自动分类。")
+        changes = {}
+        for pid in set(ids):
+            if pid not in self._tag_keys:
+                raise ValueError("存在无法识别的技能，请重新选择。")
+            updated = combine(self._categories[pid], tags, action)
+            if action in {"add", "remove"} and updated == self._categories[pid]:
+                continue
+            changes[self._tag_keys[pid]] = updated
+        if not changes:
+            return
+        self.tag_store.save(changes, self._manual)
+        self._reload_tags()
 
     @property
     def is_sandbox(self) -> bool:
@@ -90,7 +161,9 @@ class Engine:
 
     @property
     def mode_label(self) -> str:
-        return "模拟沙箱 · 可在沙箱内执行" if self.is_sandbox else "真实环境 · 只读预演"
+        if self.managing:
+            return "真实环境 · 可操作"
+        return "模拟沙箱 · 可在沙箱内执行" if self.is_sandbox else "只读模式"
 
     # ------------------------------------------------------------------
     # 左侧树
@@ -110,28 +183,84 @@ class Engine:
                 note="" if scan.public.exists else "公共库目录不存在",
             )
         )
+        managed = sum(p.origin == "managed" for p in scan.packages.values())
+        out.append(ScopeInfo(key="managed", label="独立原件库", kind="managed", count=managed,
+                             status="ok", note="通过「安装技能」入库，右键可调整客户端分配。"))
         for a in scan.agents:
             status = "warn" if a.status in ("absent", "needs_verification") else "ok"
             out.append(ScopeInfo(key=f"agent:{a.id}", label=f"{a.name}（{a.entry_count}）", kind="agent", count=a.entry_count, status=status, note=a.status_label))
         for p in scan.projects:
-            count = sum(1 for e in scan.entries.values() if e.scope_kind == "project" and e.owner_id == p.id)
+            count = len(self.project_rows("project:" + p.id))
             out.append(ScopeInfo(key=f"project:{p.id}", label=f"{p.name}（{count}）", kind="project", count=count, status="ok" if p.exists else "warn", note="" if p.exists else "项目根不存在"))
         protected_count = sum(1 for e in scan.entries.values() if e.kind == "protected")
         if protected_count:
-            out.append(ScopeInfo(key="protected", label=f"保护项（{protected_count}）", kind="protected", count=protected_count, status="info", note="只读，不纳入可写管理"))
+            group = "Codex 系统内置" if all(_codex_builtin(scan.packages.get(e.package_id))
+                                                for e in scan.entries.values() if e.kind == "protected") else "保护项"
+            out.append(ScopeInfo(key="protected", label=f"{group}（{protected_count}）", kind="protected", count=protected_count, status="info", note="只读，不纳入可写管理"))
         return out
 
     # ------------------------------------------------------------------
     # 表格行
     # ------------------------------------------------------------------
-    def _purpose(self, pkg: Package | None) -> str:
+    def _usage_text(self, pkg: Package) -> tuple[str, str, str]:
         assert self.scan is not None
-        if pkg is None:
-            return "—"
-        usage = find_guide_usage(self.scan.guide, pkg.name, pkg.declared_name)
-        if usage and usage.suitable:
-            return usage.suitable
-        return pkg.description or "（无描述）"
+        usage = self.scan.guide_by_package.get(pkg.id)
+        builtin = EXAMPLES.get((pkg.declared_name or pkg.name).casefold())
+        if usage and (usage.suitable or usage.example):
+            purpose, example, source = usage.suitable, usage.example, "本机说明书"
+        elif builtin:
+            purpose, example = builtin
+            source = "内置参考"
+        else:
+            purpose, example, source = "", "", "SKILL.md 原文"
+        if not example:
+            example = f"请介绍 {pkg.name} 适合处理的任务，列出需要提供的材料，并给一个输入和输出示例。"
+            source += " · 通用提问示例"
+        return purpose or pkg.description or "暂无用途说明", example, source
+
+    def _purpose(self, pkg: Package) -> str:
+        reference = self._usage[pkg.id][0]
+        if _codex_builtin(pkg):
+            return reference
+        if pkg.description and reference != pkg.description:
+            return f"{pkg.description} · 参考：{reference}"
+        return reference
+
+    def project_entries(self, pkg):
+        if not pkg or pkg.origin != "project":
+            return []
+        entries = [e for e in self.scan.entries_for_package(pkg.id) if e.scope_kind == "project"]
+        result = []
+        for e in sorted(entries, key=lambda e: (e.kind != "entity", e.dir_label)):
+            project = self.scan.project(e.owner_id)
+            agent_id = next((d.agent_id for d in project.entry_dirs
+                             if paths.same_path(d.abs_path, os.path.dirname(e.path))), None) if project else None
+            agent = self.scan.agent(agent_id) if agent_id else None
+            result.append((agent.name if agent else e.dir_label, "实体" if e.kind == "entity" else "链接", e))
+        return result
+
+    def project_rows(self, scope_key, expanded=False):
+        rows = self.rows(scope_key)
+        if expanded:
+            for row in rows:
+                entry = self.scan.entries.get(row.entry_id)
+                if entry:
+                    row.visible = f"{entry.dir_label.split(' · ')[-1]} · {row.kind_label}"
+            return rows
+        # Keep broken, external and unrecognized entries individually visible.
+        groups = {}
+        entities = {r.package_id for r in rows if r.kind == "entity"}
+        for row in rows:
+            pkg = self.scan.packages.get(row.package_id)
+            if row.package_id not in entities or not pkg or pkg.origin != "project" or pkg.owner_id != scope_key.split(":", 1)[1]:
+                groups[row.key] = row
+                continue
+            if pkg.id not in groups:
+                groups[pkg.id] = self._row_from_package(pkg, scope_key)
+            merged = groups[pkg.id]
+            merged.health_codes = list(dict.fromkeys([*merged.health_codes, *row.health_codes]))
+            merged.health_label, merged.severity = health_summary(merged.health_codes)
+        return list(groups.values())
 
     def _visible_label(self, pkg: Package | None) -> str:
         assert self.scan is not None
@@ -144,11 +273,13 @@ class Engine:
             parts.append(f"{item['agent_name']}·{mode_txt}")
         if parts:
             return "、".join(parts)
+        if pkg.origin == "project":
+            return "、".join(f"{client}·{kind}" for client, kind, _ in self.project_entries(pkg)) or "—"
         labels: list[str] = []
         for e in self.scan.entries_for_package(pkg.id):
             if e.dir_label not in labels:
                 labels.append(e.dir_label)
-        return "、".join(labels) if labels else "—"
+        return "、".join(labels) if labels else ("未分配" if pkg.origin == "managed" else "—")
 
     def _row_from_entry(self, entry: SkillEntry, scope_key: str) -> Row:
         assert self.scan is not None
@@ -166,8 +297,8 @@ class Engine:
             purpose=purpose,
             description=pkg.description if pkg else "",
             kind=entry.kind,
-            kind_label=KIND_LABELS.get(entry.kind, entry.kind),
-            source=entry.dir_label,
+            kind_label="系统内置" if _codex_builtin(pkg) else KIND_LABELS.get(entry.kind, entry.kind),
+            source="Codex 系统内置" if _codex_builtin(pkg) else entry.dir_label,
             visible=self._visible_label(pkg),
             health_codes=codes,
             health_label=label,
@@ -178,6 +309,7 @@ class Engine:
             package_id=entry.package_id,
             link_type=entry.link_type,
             target=entry.target,
+            categories=self._categories.get(entry.package_id, (OTHER,)),
         )
 
     def _row_from_package(self, pkg: Package, scope_key: str) -> Row:
@@ -190,8 +322,8 @@ class Engine:
             purpose=self._purpose(pkg),
             description=pkg.description,
             kind=kind,
-            kind_label="保护项" if pkg.protected else "实体",
-            source=pkg.owner_label,
+            kind_label="系统内置" if _codex_builtin(pkg) else ("保护项" if pkg.protected else "实体"),
+            source="Codex 系统内置" if _codex_builtin(pkg) else pkg.owner_label,
             visible=self._visible_label(pkg),
             health_codes=codes,
             health_label=label,
@@ -200,6 +332,7 @@ class Engine:
             scope_key=scope_key,
             entry_id=None,
             package_id=pkg.id,
+            categories=self._categories[pkg.id],
         )
 
     def rows(self, scope_key: str) -> list[Row]:
@@ -209,6 +342,9 @@ class Engine:
             origin_order = {Origin.PUBLIC.value: 0, Origin.AGENT.value: 1, Origin.PROJECT.value: 2, Origin.SYSTEM.value: 3, Origin.EXTERNAL.value: 4}
             pkgs = sorted(scan.packages.values(), key=lambda p: (origin_order.get(p.origin, 9), p.name.casefold(), p.canonical_path.casefold()))
             return [self._row_from_package(p, scope_key) for p in pkgs]
+        if scope_key == "managed":
+            return [self._row_from_package(p, scope_key) for p in sorted(scan.packages.values(),
+                    key=lambda p: p.name.casefold()) if p.origin == "managed"]
         if scope_key == "public":
             entries = sorted(
                 (e for e in scan.entries.values() if e.scope_kind == "public"),
@@ -238,12 +374,14 @@ class Engine:
         return []
 
     @staticmethod
-    def filter_rows(rows: list[Row], query: str = "", status: str = "all") -> list[Row]:
+    def filter_rows(rows: list[Row], query: str = "", status: str = "all", *, hide_builtin: bool = False) -> list[Row]:
         q = query.strip().casefold()
         out: list[Row] = []
         for r in rows:
+            if hide_builtin and r.kind == "protected":
+                continue
             if q:
-                hay = " ".join([r.name, r.purpose, r.description, r.source, r.visible, r.path, r.target, r.health_label]).casefold()
+                hay = " ".join([r.name, r.purpose, r.description, r.source, r.visible, r.path, r.target, r.health_label, *r.categories, *(c.replace(" ", "") for c in r.categories)]).casefold()
                 if q not in hay:
                     continue
             if status == "all":
@@ -303,14 +441,15 @@ class Engine:
                 fields.append(("备注", entry.note))
         if pkg is not None:
             fields.append(("真实位置", pkg.canonical_path))
-            fields.append(("来源", pkg.owner_label))
+            fields.append(("来源", "Codex 系统内置" if _codex_builtin(pkg) else pkg.owner_label))
             if pkg.declared_name and pkg.declared_name.casefold() != pkg.name.casefold():
                 fields.append(("声明名称", pkg.declared_name))
             if pkg.version:
                 fields.append(("版本", pkg.version))
             if pkg.license:
                 fields.append(("许可", pkg.license))
-        fields.append(("管理状态", "模拟沙箱：可预演并在沙箱内执行" if self.is_sandbox else "真实环境：只读盘点，仅预演不执行"))
+        if not self.managing or (pkg and pkg.protected):
+            fields.append(("管理状态", "受保护 · 仅可查看" if pkg and pkg.protected else self.mode_label))
 
         codes: list[str] = []
         details: list[str] = []
@@ -370,7 +509,7 @@ class Engine:
                 if other:
                     ol, _ = health_summary(other.health)
                     same_names.append({"owner": other.owner_label, "name": other.name, "path": other.canonical_path, "health_label": ol})
-            usage = find_guide_usage(scan.guide, pkg.name, pkg.declared_name)
+            usage = scan.guide_by_package.get(pkg.id)
             if usage:
                 usages = {"section": usage.section, "ends": usage.ends, "suitable": usage.suitable, "example": usage.example, "source": usage.source}
             for r in scan.references.get(pkg.id, []):
@@ -385,6 +524,7 @@ class Engine:
             "key": row.key,
             "name": row.name,
             "kind_label": row.kind_label,
+            "codex_builtin": _codex_builtin(pkg),
             "health_label": health_label,
             "severity": severity,
             "health_codes": codes,
@@ -395,10 +535,13 @@ class Engine:
             "links": links,
             "same_names": same_names,
             "usages": usages,
+            "usage_text": self._usage[pkg.id] if pkg else None,
             "references": refs,
             "preview": preview,
             "preview_truncated": preview_truncated,
             "preview_path": preview_path,
+            "project_entries": [(a,k) for a,k,_ in self.project_entries(pkg)],
+            "project_local": bool(pkg and pkg.origin == "project" and not visible),
             "notes": list(pkg.notes) if pkg else [],
         }
 
@@ -407,19 +550,48 @@ class Engine:
     # ------------------------------------------------------------------
     def plan(self, req: OperationRequest) -> OperationPlan:
         assert self.planner is not None
-        return self.planner.plan(req)
+        plan = self.planner.plan(req)
+        if self.managing:
+            self._pending = None
+            if plan.executable:
+                try:
+                    state = self.guard.snapshot(plan)
+                except (OSError, RuntimeError) as exc:
+                    self.planner._conflict(plan, "managed_scope", "block", str(exc))
+                    plan.executable = False
+                else:
+                    self._pending = copy.deepcopy((req, plan, state))
+        return plan
 
-    def execute(self, plan: OperationPlan) -> ExecutionResult:
-        if not self.is_sandbox or self.guard is None:
-            raise RealWriteForbidden("真实环境只读：拒绝执行任何写入操作（仅模拟沙箱允许执行）。")
-        result = execute_plan(plan, self.guard, archive_dir=self.cfg.archive_dir)
+    def execute(self, plan: OperationPlan, *, permanent: bool = False) -> ExecutionResult:
+        if self.guard is None:
+            raise RealWriteForbidden("当前为只读模式")
+        if self.managing:
+            if self._pending is None or self._pending[1] != plan:
+                raise GuardError("操作信息已过期，请重新确认。")
+            req, approved, before = self._pending
+            self._pending = None
+            with self.guard.exclusive():
+                live = Planner(self.cfg, self.scan_snapshot(), manage=True,
+                               ids=(approved.txn_id, approved.plan_id)).plan(req)
+                live.created_at = approved.created_at
+                if live != approved or self.guard.snapshot(live) != before:
+                    raise GuardError("技能或关联入口已变化，请刷新并重新确认")
+                result = execute_plan(live, self.guard, archive_dir=self.cfg.archive_dir, permanent=permanent)
+        else:
+            result = execute_plan(plan, self.guard, archive_dir=self.cfg.archive_dir, permanent=permanent)
         self.refresh()
         return result
 
     def restore(self, txn_id: str) -> ExecutionResult:
-        if not self.is_sandbox or self.guard is None:
-            raise RealWriteForbidden("真实环境只读：拒绝恢复/写入操作（仅模拟沙箱允许恢复）。")
-        result = restore_transaction(self.cfg.archive_dir, txn_id, self.guard)
+        if self.guard is None:
+            raise RealWriteForbidden("当前为只读模式")
+        if self.managing:
+            self._pending = None
+            with self.guard.exclusive():
+                result = restore_transaction(self.cfg.archive_dir, txn_id, self.guard)
+        else:
+            result = restore_transaction(self.cfg.archive_dir, txn_id, self.guard)
         self.refresh()
         return result
 
@@ -429,6 +601,19 @@ class Engine:
     # ------------------------------------------------------------------
     # 项目扫描根目录（只改覆盖层配置，不动任何技能文件）
     # ------------------------------------------------------------------
+    def project_for_migration(self, root: str):
+        """Reuse a registered folder even if it only became available after the scan."""
+        folder = paths.norm_path(root)
+        if self.cfg.is_sandbox:
+            self.guard.check(folder)
+        if not paths.is_dir(folder) or paths.is_reparse_point(folder) or not paths.same_path(paths.resolve_real(folder), folder):
+            raise ValueError("请选择可访问的项目原始目录，不能使用链接。")
+        for project in self.cfg.projects:
+            if paths.same_path(project.root, folder):
+                self.refresh()
+                return project
+        return self.add_project(folder)
+
     def add_project(self, root: str, name: str | None = None) -> Any:
         root_p = paths.norm_path(root)
         if not paths.is_dir(root_p):
@@ -437,9 +622,11 @@ class Engine:
             if paths.same_path(p.root, root_p):
                 raise ValueError(f"该目录已在项目列表中：{p.name}")
         pid = make_user_project_id(root_p)
-        self.overlay.setdefault("added", []).append({"id": pid, "name": name or os.path.basename(root_p) or pid, "root": root_p})
-        self.overlay["hidden"] = [h for h in self.overlay.get("hidden", []) if h != pid]
-        save_overlay(self.cfg.overlay_path, self.overlay)
+        overlay = copy.deepcopy(self.overlay)
+        overlay.setdefault("added", []).append({"id": pid, "name": name or os.path.basename(root_p) or pid, "root": root_p})
+        overlay["hidden"] = [h for h in overlay.get("hidden", []) if h != pid]
+        save_overlay(self.cfg.overlay_path, overlay)
+        self.overlay = overlay
         apply_overlay(self.cfg, self.overlay)
         self.refresh()
         return self.cfg.project(pid)

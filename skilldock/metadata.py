@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from . import paths
+from .domain.models import KnownUsage as GuideEntry
 
 try:  # PyYAML 6.x 已安装；缺失时退回正则解析
     import yaml  # type: ignore
@@ -163,16 +164,6 @@ def read_skill_preview(skill_md_path: str, max_chars: int = PREVIEW_CHARS) -> tu
 # Codex 技能使用说明书（已知用途与引用；不是安装状态真值）
 # ---------------------------------------------------------------------------
 
-@dataclass
-class GuideEntry:
-    skill: str
-    section: str
-    ends: str
-    suitable: str
-    example: str
-    source: str
-
-
 def _split_md_row(line: str) -> list[str]:
     s = line.strip()
     if s.startswith("|"):
@@ -223,7 +214,7 @@ def parse_codex_guide(path: str) -> dict[str, GuideEntry]:
                 example=cells[3],
                 source=path,
             )
-            result.setdefault(skill, entry)
+            result.setdefault(skill.casefold(), entry)
         else:
             in_table = False
     return result
@@ -231,12 +222,8 @@ def parse_codex_guide(path: str) -> dict[str, GuideEntry]:
 
 def find_guide_usage(guide: dict[str, GuideEntry], name: str, declared_name: str = "") -> GuideEntry | None:
     for candidate in (name, declared_name):
-        if candidate and candidate in guide:
-            return guide[candidate]
-    lowered = {k.casefold(): v for k, v in guide.items()}
-    for candidate in (name, declared_name):
-        if candidate and candidate.casefold() in lowered:
-            return lowered[candidate.casefold()]
+        if candidate and candidate.casefold() in guide:
+            return guide[candidate.casefold()]
     return None
 
 
@@ -247,12 +234,21 @@ def find_guide_usage(guide: dict[str, GuideEntry], name: str, declared_name: str
 DECLARED_DEP_KEYS = ("dependencies", "requires", "related_skills", "subskills", "depends_on")
 
 
+def reference_pattern(names: dict[str, str]) -> re.Pattern | None:
+    keys = sorted((k for k in names if len(k) >= 3), key=len, reverse=True)
+    if not keys:
+        return None
+    return re.compile(r"(?<![A-Za-z0-9_-])(?:" + "|".join(map(re.escape, keys))
+                      + r")(?![A-Za-z0-9_-])", re.IGNORECASE)
+
+
 def detect_references(
     self_name: str,
     text: str,
     known_names: dict[str, str],
     extra: dict[str, Any] | None = None,
     limit: int = 15,
+    pattern: re.Pattern | None = None,
 ) -> list[dict[str, Any]]:
     """在 SKILL.md 文本中查找其他技能名的提及，并读取 frontmatter 声明字段。
 
@@ -276,14 +272,14 @@ def detect_references(
                         if ref["kind"] != "declared":
                             ref["kind"] = "declared"
     body = text[:REF_SCAN_CHARS]
-    for known_key, display in known_names.items():
-        if known_key == self_key or len(known_key) < 3:
-            continue
-        pattern = re.compile(r"(?<![A-Za-z0-9_\-])" + re.escape(known_key) + r"(?![A-Za-z0-9_\-])", re.IGNORECASE)
-        count = len(pattern.findall(body))
-        if count:
-            ref = refs.setdefault(display, {"skill": display, "kind": "mention", "detail": f"SKILL.md 文本提及 {count} 次"})
-            if ref["kind"] == "mention":
-                ref["detail"] = f"SKILL.md 文本提及 {count} 次"
+    pattern = pattern or reference_pattern(known_names)
+    if pattern:
+        from collections import Counter
+        counts = Counter(m.group().casefold() for m in pattern.finditer(body))
+        for key, count in counts.items():
+            if key != self_key and key in known_names:
+                display = known_names[key]
+                refs.setdefault(display, {"skill": display, "kind": "mention",
+                                          "detail": f"SKILL.md 文本提及 {count} 次"})
     ordered = sorted(refs.values(), key=lambda r: (0 if r["kind"] == "declared" else 1, r["skill"].casefold()))
     return ordered[:limit]

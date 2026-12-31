@@ -2,8 +2,8 @@
 
 核心安全不变量：
 1. 任何写入（创建/移动/删除/复制/建 Junction）都必须经过 WriteGuard；
-2. WriteGuard 只允许在隔离模拟根（sim_root）内操作，并拒绝真实/受保护目录；
-3. 真实环境没有可用的 WriteGuard（executor 直接拒绝），不是靠界面按钮置灰；
+2. WriteGuard 限制模拟根，ManagementGuard 限制本机单个技能与归档。
+3. 未启用管理模式的真实扫描没有写凭证。
 4. 所有变更以事务执行并记录 undo，失败时逆序回滚。
 """
 from __future__ import annotations
@@ -34,6 +34,7 @@ class InjectedFault(RuntimeError):
 
 
 class WriteGuard:
+    environment = "sandbox"
     """只允许在模拟根内写入；拒绝模拟根之外的任何路径与受保护目录。"""
 
     def __init__(self, sim_root: str, deny_roots: Iterable[str] = ()):
@@ -98,6 +99,8 @@ class Transaction:
         self.archived: list[dict] = []
         self.repointed: list[dict] = []
         self.trash_dir: str | None = None
+        self.project_trash = []
+
         self.log: list[str] = []
         self.fault_injector = fault_injector
         self.manifest_path = os.path.join(self.txn_dir, "manifest.json")
@@ -107,6 +110,26 @@ class Transaction:
         self.undo_stack.append((label, fn))
 
     def ensure_dir(self, path: str) -> str:
+        if self.guard.environment == "real" and not paths.is_within(path, self.archive_dir):
+            if self.guard.project_scope or self.guard.source_scope:
+                for source in self.guard.source_paths:
+                    if paths.same_path(path, os.path.dirname(source)):
+                        self.guard.leaf(source)
+                        if not os.path.isdir(path):
+                            raise GuardError("原项目入口已移除")
+                        return paths.norm_path(path)
+            if self.guard.project_scope and paths.same_path(path, self.guard.project_scope[2]):
+                root = self.guard.check_project_root()
+                for directory in (os.path.dirname(root), root):
+                    self.guard.check_project_root()
+                    if not paths.lexists(directory):
+                        os.mkdir(directory)
+                        self.created_dirs.append(directory)
+                self.guard.check_project_root()
+                return root
+            if paths.canon(path) not in self.guard.roots or not os.path.isdir(path):
+                raise GuardError("不创建或修改客户端根目录")
+            return paths.norm_path(path)
         p = self.guard.check(path, follow_final=False)
         if os.path.isdir(p):
             return p
@@ -166,14 +189,37 @@ class Transaction:
 
     def remove_link(self, path: str) -> None:
         p = self.guard.check(path, follow_final=False)
-        kind = paths.link_kind(p)
-        if kind is None:
+        if paths.link_kind(p) is None:
             raise PreconditionError(f"不是链接入口：{p}")
-        target = paths.read_link_target(p)
-        paths.remove_link(p)
-        if kind == "junction" and target and os.path.isdir(target):
-            self._push_undo(f"重建被移除的 Junction {p}", lambda: paths.create_junction(p, target))
+        self.move_to_trash(p)
         self.log.append(f"移除链接：{p}")
+
+    def retire_project_copy(self, path, digest, parents):
+        # Keep the undo rename on the project's volume even for a C: archive and E: project.
+        root = os.path.dirname(path)
+        temp = os.path.join(root, ".skilldock-" + self.txn_id + "-" + os.path.basename(path))
+        self.rename(path, temp)
+        fp = hashing.fingerprint_package(temp)
+        if fp.skipped_links or fp.digest != digest:
+            raise PreconditionError("项目副本已更改，拒绝恢复")
+        self.project_trash.append((temp, digest, [p for p in (root, os.path.dirname(root)) if p in parents]))
+
+    def detach_project_link(self, path, target, source_id):
+        link = self.guard.check(path, follow_final=False)
+        self.guard.check_link_target(link, target)
+        if paths.link_kind(link) != "junction" or not paths.same_path(paths.read_link_target(link) or "", target):
+            raise PreconditionError("项目入口已变化")
+        paths.remove_link(link)
+        self._push_undo(f"恢复项目入口 {link}", lambda: paths.create_junction(link, target))
+        self.archived.append(dict(kind="project_link", original_path=link, target=target, source_id=source_id))
+
+    def archive_project(self, path, archive_path, source_id, digest):
+        self.copy_tree(path, archive_path)
+        if hashing.hash_package(archive_path) != digest:
+            raise PreconditionError("归档副本与预期内容不一致")
+        self.retire_project_copy(path, digest, [])
+        self.archived.append(dict(kind="entity", original_path=path, archive_path=archive_path,
+                                  source_id=source_id, digest=digest))
 
     def move_to_trash(self, path: str) -> str:
         """把待删除目录移入事务内 trash（提交时再真正删除，回滚可还原）。"""
@@ -214,6 +260,8 @@ class Transaction:
         os.rename(src_p, dst_p)
         self._push_undo(f"从归档还原原件 {src_p}", lambda: os.rename(dst_p, src_p))
         self.archived.append({"archive_path": dst_p, "original_path": src_p, "kind": "entity", "link_type": "", "target": ""})
+        if self.guard.environment == "real":
+            self.archived[-1]["digest"] = hashing.hash_package(dst_p)
         self.log.append(f"归档原件：{src_p} -> {dst_p}")
 
     def repoint_link(self, path: str, old_target: str, new_target: str) -> None:
@@ -221,19 +269,19 @@ class Transaction:
         if paths.link_kind(p) is None:
             raise PreconditionError(f"不是链接入口：{p}")
         self.guard.check_link_target(p, new_target)
-        paths.remove_link(p)
+        if not paths.same_path(paths.read_link_target(p) or "", old_target):
+            raise PreconditionError(f"链接指向已变化：{p}")
+        # Preserve the actual link, even when its old target has already moved.
+        self.move_to_trash(p)
         paths.create_junction(p, new_target)
-        self._push_undo(
-            f"把链接改回旧目标 {p}",
-            lambda: (paths.remove_link(p), paths.create_junction(p, old_target)),
-        )
+        self._push_undo(f"移除替换链接 {p}", lambda: paths.remove_link(p))
         self.repointed.append({"path": p, "old_target": paths.norm_path(old_target), "new_target": paths.norm_path(new_target)})
         self.log.append(f"重定向链接：{p} -> {new_target}")
 
     def write_manifest(self, plan_meta: dict) -> str:
         manifest = {
             "txn_id": self.txn_id,
-            "environment": "sandbox",
+            "environment": self.guard.environment,
             "created_at": now_iso(),
             "status": "committed",
             "restored_at": "",
@@ -257,11 +305,62 @@ class Transaction:
         return self.manifest_path
 
     # ---- 提交 / 回滚 ----
+    def discard_committed(self) -> None:
+        """Only dispose this transaction's own staged objects, never a link target."""
+        root = self.guard.check(self.txn_dir)
+        if not paths.same_path(os.path.dirname(root), self.archive_dir) or paths.is_reparse_point(root):
+            raise GuardError("暂存目录异常")
+        parents = set()
+        for item in self.archived:
+            if item["kind"] == "project_link":
+                continue
+            path = self.guard.check(item["archive_path"], follow_final=False)
+            if not paths.is_within(path, root, strict=True):
+                raise GuardError("暂存内容超出当前事务")
+            if item["kind"] == "link":
+                if paths.link_kind(path) != item["link_type"]:
+                    raise GuardError("暂存链接已变化")
+            elif item["kind"] != "entity" or paths.is_reparse_point(path) or (
+                    item.get("digest") and hashing.hash_package(path) != item["digest"]):
+                raise GuardError("暂存原件已变化")
+            parent = os.path.dirname(path)
+            while paths.is_within(parent, root, strict=True):
+                parents.add(parent)
+                parent = os.path.dirname(parent)
+        # A partial cleanup must never be advertised as a restorable transaction.
+        pending = self.guard.check(os.path.join(root, "deleting.json"))
+        os.rename(self.guard.check(self.manifest_path), pending)
+        for item in self.archived:
+            if item["kind"] == "link":
+                paths.remove_link(self.guard.check(item["archive_path"], follow_final=False))
+            elif item["kind"] == "entity":
+                hashing.remove_tree(self.guard.check(item["archive_path"]))
+        for parent in sorted(parents, key=len, reverse=True):
+            os.rmdir(self.guard.check(parent))
+        os.unlink(self.guard.check(pending))
+        os.rmdir(self.guard.check(root))
+
     def commit(self) -> None:
         """提交：删除事务 trash 中的内容；归档内容保留以便恢复。"""
-        if self.trash_dir and os.path.isdir(self.trash_dir):
-            hashing.remove_tree(self.trash_dir)
+        if self.guard.environment == "sandbox" and self.trash_dir and os.path.isdir(self.trash_dir):
+            # The manifest is already committed. Never undo against partly deleted trash.
+            try:
+                hashing.remove_tree(self.trash_dir)
+            except OSError as exc:
+                self.log.append(f"操作已完成，暂存清理失败：{exc}")
         self.undo_stack.clear()
+        for temp, digest, parents in self.project_trash:
+            try:
+                self.guard.check(temp)
+                fp = hashing.fingerprint_package(temp)
+                if fp.skipped_links or fp.digest != digest:
+                    raise GuardError("暂存副本发生变化")
+                hashing.remove_tree(temp)
+                for directory in parents:
+                    if os.path.isdir(directory) and not paths.is_reparse_point(directory) and not os.listdir(directory):
+                        os.rmdir(directory)
+            except (OSError, RuntimeError) as exc:
+                self.log.append(f"已恢复，需检查暂存目录 {temp}：{exc}")
 
     def rollback(self) -> tuple[list[str], list[str]]:
         """逆序执行 undo；返回 (日志, 错误)。"""

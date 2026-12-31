@@ -124,9 +124,9 @@
     "codex_guide": "%USERPROFILE%\\Documents\\codex-skills-guide.md"
   },
   "policy": {
-    "real_environment": "read_only_preview",
-    "allow_real_mutations": false,
-    "note": "真实环境只读盘点与预演。仅当以 --sim-root 指向隔离模拟根（如项目 sandbox 目录）时才允许执行写入。"
+    "real_environment": "confirm_each_operation",
+    "allow_real_mutations": true,
+    "note": "桌面模式逐次确认本机变更。命令行扫描始终只读。"
   },
   "adaptation": [
     {

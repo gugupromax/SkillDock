@@ -84,6 +84,40 @@ class ExecutorTests(SandboxFixture):
         assert_no_dangling_links(self, self.home)
 
     # ---- delete_public / delete_owned ----
+    def test_permanent_link_preserves_original_and_prior_archive(self):
+        eng = self.engine()
+        previous = eng.execute(eng.plan(OperationRequest("delete_public", package_id=self.row("public", "beta").package_id)))
+        link = self.row("agent:workbuddy", "alpha")
+        target = os.path.join(self.public, "alpha")
+        before = hashing.fingerprint_package(target)
+        plan = eng.plan(OperationRequest("unbind", entry_id=link.entry_id))
+        result = eng.execute(plan, permanent=True)
+        self.assertEqual(result.status, "committed", result.errors)
+        self.assertEqual(before, hashing.fingerprint_package(target))
+        self.assertFalse(paths.lexists(link.path))
+        self.assertEqual([r.txn_id for r in eng.archive_records()], [previous.txn_id])
+        self.assertEqual(eng.restore(previous.txn_id).status, "committed")
+
+    def test_permanent_public(self):
+        eng = self.engine()
+        plan = eng.plan(OperationRequest("delete_public", package_id=self.row("public", "alpha").package_id))
+        res = eng.execute(plan, permanent=True)
+        self.assertEqual(res.status, "committed", res.errors)
+        self.assertFalse(res.manifest_path)
+        self.assertFalse(paths.lexists(os.path.join(self.cfg.archive_dir, plan.txn_id)))
+        self.assertFalse(paths.lexists(os.path.join(self.public, "alpha")))
+        self.assertTrue(paths.is_dir(os.path.join(self.public, "beta")))
+
+    def test_permanent_cleanup_failure(self):
+        from unittest.mock import patch
+        eng = self.engine()
+        plan = eng.plan(OperationRequest("delete_public", package_id=self.row("public", "alpha").package_id))
+        with patch("skilldock.hashing.remove_tree", side_effect=PermissionError("locked")):
+            result = eng.execute(plan, permanent=True)
+        self.assertEqual(result.status, "cleanup_failed")
+        self.assertFalse(eng.archive_records())
+        self.assertTrue(os.path.isfile(os.path.join(self.cfg.archive_dir, plan.txn_id, "deleting.json")))
+
     def test_delete_public_cleans_all_links_and_restores(self) -> None:
         self.bind_link("antigravity", "alpha")
         eng = self.engine()

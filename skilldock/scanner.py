@@ -32,12 +32,14 @@ from .domain.models import (
     add_health,
     now_iso,
 )
-from .metadata import REF_SCAN_CHARS, detect_references, parse_codex_guide, read_skill_meta, read_text_head
+from .metadata import REF_SCAN_CHARS, detect_references, find_guide_usage, reference_pattern, parse_codex_guide, read_skill_meta, read_text_head
 
 
 class _Scanner:
     def __init__(self, cfg: AppConfig):
         self.cfg = cfg
+        from .library import catalog
+        self.managed = catalog(cfg)
         self.pkg_by_canon: dict[str, Package] = {}
         self.res = ScanResult(
             generated_at=now_iso(),
@@ -70,9 +72,12 @@ class _Scanner:
         return "外部路径"
 
     def _classify_target(self, canonical: str) -> tuple[str, str, str]:
+        if paths.canon(canonical) in self.managed:
+            pid = self.managed[paths.canon(canonical)][1]
+            return "managed", pid or "library", ("项目原件库 · " + self.cfg.project(pid).name if pid else "SkillDock 原件库")
         if paths.is_within(canonical, self.cfg.public_library.path):
             return Origin.PUBLIC.value, "public", self._owner_label(Origin.PUBLIC.value, "public")
-        for proj in self.cfg.projects:
+        for proj in sorted(self.cfg.projects, key=lambda p: len(paths.norm_path(p.root)), reverse=True):
             if paths.is_within(canonical, proj.root):
                 return Origin.PROJECT.value, proj.id, self._owner_label(Origin.PROJECT.value, proj.id)
         for agent in self.cfg.agents:
@@ -247,7 +252,7 @@ class _Scanner:
                     package_id=pe.package_id,
                     readonly=True,
                     agent_id=agent.id,
-                    note="原生发现：逻辑可见，无独立链接入口，不支持逐技能解绑",
+                    note="直接读取公共库，无法单独解绑",
                 )
 
     # ------------------------------------------------------------------
@@ -384,12 +389,16 @@ class _Scanner:
         res = self.res
         res.guide = parse_codex_guide(self.cfg.guide_path)
         if self.cfg.guide_path and not os.path.isfile(self.cfg.guide_path):
-            res.warnings.append(f"未找到 Codex 使用说明书：{self.cfg.guide_path}（已知用途为空）")
+            res.warnings.append(f"未找到 Codex 使用说明书：{self.cfg.guide_path}（仍可查看内置参考和原文）")
         known_names: dict[str, str] = {}
         for pkg in res.packages.values():
             if pkg.origin == Origin.SYSTEM.value:
                 continue
             known_names.setdefault(pkg.name.casefold(), pkg.name)
+            usage = find_guide_usage(res.guide, pkg.name, pkg.declared_name)
+            if usage:
+                res.guide_by_package[pkg.id] = usage
+        pattern = reference_pattern(known_names)
         for pkg in res.packages.values():
             if pkg.origin == Origin.SYSTEM.value:
                 continue
@@ -397,7 +406,7 @@ class _Scanner:
             if not os.path.isfile(md):
                 continue
             text = read_text_head(md, REF_SCAN_CHARS * 2)
-            refs = detect_references(pkg.name, text, known_names, pkg.extra)
+            refs = detect_references(pkg.name, text, known_names, pkg.extra, pattern=pattern)
             if refs:
                 res.references[pkg.id] = [Reference(skill=r["skill"], kind=r["kind"], detail=r.get("detail", "")) for r in refs]
 
@@ -428,21 +437,18 @@ class _Scanner:
             "out_of_boundary": pkg_count(HealthCode.OUT_OF_BOUNDARY.value),
             "same_name_other": pkg_count(HealthCode.SAME_NAME_OTHER.value),
             "protected_packages": sum(1 for p in packages if p.protected),
-            "guide_matched": sum(1 for p in packages if p.origin != Origin.SYSTEM.value and self._guide_for(p) is not None),
+            "guide_matched": len(res.guide_by_package),
             "agents_total": len(res.agents),
             "agents_with_dir": sum(1 for a in res.agents if a.dir_exists),
             "projects_total": len(res.projects),
         }
 
-    def _guide_for(self, pkg: Package):
-        from .metadata import find_guide_usage
-
-        return find_guide_usage(self.res.guide, pkg.name, pkg.declared_name)
-
     def run(self) -> ScanResult:
         targets = build_targets(self.cfg)
         for target in targets:
             self._scan_target(target)
+        for path, _ in self.managed.values():
+            self._register_package(str(path), *self._classify_target(str(path)))
         self._add_native_entries()
         self._build_infos(targets)
         self._analyze()

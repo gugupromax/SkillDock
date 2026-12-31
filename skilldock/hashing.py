@@ -2,7 +2,7 @@
 
 - 仅在迁移 / 冲突判断时按文件计算哈希（不在全量扫描时递归哈希）。
 - 遍历绝不跟随 Junction / 符号链接；遇到包内嵌套链接时哈希会跳过并在复制时显式拒绝。
-- 哈希口径：按相对路径排序，逐文件 SHA256，再对 "relpath:hash\\n" 清单做 SHA256。
+- 哈希口径：包含空目录，按相对路径排序，逐文件 SHA256，再对 "relpath:hash\\n" 清单做 SHA256。
 """
 from __future__ import annotations
 
@@ -11,11 +11,8 @@ import ntpath
 import os
 import shutil
 from dataclasses import dataclass, field
-from pathlib import Path
 
 from . import paths
-
-EXCLUDED_DIRS = frozenset({".git", "__pycache__", "node_modules"})
 
 
 class UnsafeTreeError(RuntimeError):
@@ -28,6 +25,7 @@ class VerificationError(RuntimeError):
 
 @dataclass
 class TreeWalk:
+    directories: list[str] = field(default_factory=list)
     files: list[tuple[str, str]] = field(default_factory=list)  # (相对 posix 路径, 绝对路径)
     skipped_links: list[str] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
@@ -60,8 +58,7 @@ def walk_package(root: str | os.PathLike[str], *, max_files: int = 20000) -> Tre
             except OSError:
                 is_dir = False
             if is_dir:
-                if entry.name in EXCLUDED_DIRS:
-                    continue
+                result.directories.append(rel)
                 stack.append(full)
             else:
                 if len(result.files) >= max_files:
@@ -93,7 +90,7 @@ def fingerprint_package(root: str | os.PathLike[str]) -> PackageFingerprint:
     walk = walk_package(root)
     if walk.errors:
         raise VerificationError("；".join(walk.errors))
-    lines: list[str] = []
+    lines = [f"dir/{rel}/" for rel in sorted(walk.directories)]
     total = 0
     for rel, full in walk.files:
         size = os.path.getsize(full)
@@ -122,12 +119,14 @@ def copy_tree_plain(src: str | os.PathLike[str], dst: str | os.PathLike[str]) ->
     if walk.skipped_links:
         raise UnsafeTreeError(f"源包内包含链接，拒绝复制：{', '.join(walk.skipped_links)}")
     os.makedirs(dst_s, exist_ok=False)
-    for rel, full in walk.files:
-        target = os.path.join(dst_s, *rel.split("/"))
-        parent = os.path.dirname(target)
-        if parent:
-            os.makedirs(parent, exist_ok=True)
-        shutil.copy2(full, target)
+    try:
+        for rel in walk.directories:
+            os.mkdir(os.path.join(dst_s, *rel.split("/")))
+        for rel, full in walk.files:
+            shutil.copy2(full, os.path.join(dst_s, *rel.split("/")))
+    except Exception:
+        remove_tree(dst_s)
+        raise
 
 
 def remove_tree(path: str | os.PathLike[str]) -> None:

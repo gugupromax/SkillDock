@@ -61,6 +61,17 @@ def run_self_test(out_path: str | None = None) -> int:
             cfg = load_config(sim_root=sim)
             eng = Engine(cfg)
             base_stats = dict(eng.scan.stats)
+            trial_ids = [r.package_id for r in eng.rows("public")[:2]]
+            eng.edit_tags(trial_ids, "add", "本地自检")
+            reloaded = Engine(cfg)
+            if not all("本地自检" in row.categories for row in reloaded.rows("public")[:2]):
+                raise AssertionError("标签重启读取失败")
+            reloaded.edit_tags(trial_ids, "remove", "本地自检")
+            reloaded.edit_tags(trial_ids, "reset")
+            eng.refresh()
+            if any(eng.manual_tags(pid) for pid in trial_ids):
+                raise AssertionError("标签恢复失败")
+            checks["tag_persistence"] = True
 
             alpha2 = next(r for r in eng.rows("public") if r.name == "alpha2")
             plan = eng.plan(OperationRequest(op="bind", package_id=alpha2.package_id, agent_id="workbuddy"))
@@ -148,6 +159,30 @@ def run_self_test(out_path: str | None = None) -> int:
                 except Exception:
                     pass
                 root.destroy()
+
+            # Exercise the packaged management engine under a temporary profile only.
+            old = {k: os.environ.get(k) for k in ("USERPROFILE", "LOCALAPPDATA")}
+            try:
+                trial = load_config(sim_root=sim)
+                os.environ.update(USERPROFILE=trial.home, LOCALAPPDATA=os.path.join(td, "local"))
+                trial.mode, trial.sim_root = "real", None
+                trial.policy = {"allow_real_mutations": True}
+                manager = Engine(trial, manage=True)
+                row = next(r for r in manager.rows("public") if r.name == "alpha2")
+                change = manager.plan(OperationRequest(op="bind", package_id=row.package_id, agent_id="workbuddy"))
+                done = manager.execute(change)
+                if done.status != "committed" or paths.link_kind(link) != "junction":
+                    raise AssertionError("隔离管理模式绑定失败")
+                restored = Engine(trial, manage=True).restore(done.txn_id)
+                if restored.status != "committed" or paths.lexists(link):
+                    raise AssertionError("隔离管理模式恢复失败")
+                checks["isolated_management"] = True
+            finally:
+                for key, value in old.items():
+                    if value is None:
+                        os.environ.pop(key, None)
+                    else:
+                        os.environ[key] = value
 
         report["ok"] = True
     except Exception as exc:  # noqa: BLE001

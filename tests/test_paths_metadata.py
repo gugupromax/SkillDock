@@ -141,7 +141,7 @@ class ReferenceTests(unittest.TestCase):
 
 
 class HashTests(unittest.TestCase):
-    def test_fingerprint_changes_with_content_and_ignores_cache(self) -> None:
+    def test_fingerprint_changes_with_content_and_includes_cache(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             p = os.path.join(td, "pkg")
             os.makedirs(os.path.join(p, "scripts"))
@@ -154,11 +154,11 @@ class HashTests(unittest.TestCase):
             with open(os.path.join(p, "__pycache__", "x.pyc"), "w", encoding="utf-8") as fh:
                 fh.write("cache")
             fp2 = hashing.fingerprint_package(p)
-            self.assertEqual(fp1.digest, fp2.digest)
+            self.assertNotEqual(fp1.digest, fp2.digest)
             with open(os.path.join(p, "scripts", "run.py"), "w", encoding="utf-8") as fh:
                 fh.write("print(2)")
             fp3 = hashing.fingerprint_package(p)
-            self.assertNotEqual(fp1.digest, fp3.digest)
+            self.assertNotEqual(fp2.digest, fp3.digest)
 
     def test_hash_does_not_follow_nested_junction(self) -> None:
         with tempfile.TemporaryDirectory() as td:

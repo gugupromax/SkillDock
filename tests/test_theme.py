@@ -68,12 +68,12 @@ class ThemePaletteTests(unittest.TestCase):
         self.assertFalse(ui_theme.is_dark())
 
     def test_unknown_theme_falls_back_to_default(self) -> None:
-        self.assertEqual(ui_theme.set_theme("solarized"), "light")
-        self.assertEqual(ui_theme.get_theme(), "light")
+        self.assertEqual(ui_theme.set_theme("solarized"), "dark")
+        self.assertEqual(ui_theme.get_theme(), "dark")
         ui_theme.set_theme("dark")
         self.assertEqual(ui_theme.get_theme(), "dark")
         self.assertTrue(ui_theme.is_dark())
-        self.assertEqual(ui_theme.set_theme(None), "light")  # type: ignore[arg-type]
+        self.assertEqual(ui_theme.set_theme(None), "dark")  # type: ignore[arg-type]
 
     def test_dark_theme_is_designed_not_inverted(self) -> None:
         light, dark = ui_theme.LIGHT_PALETTE, ui_theme.DARK_PALETTE
@@ -169,13 +169,13 @@ class ThemePreferenceTests(unittest.TestCase):
             with open(bad_json, "w", encoding="utf-8") as fh:
                 fh.write("{not json")
             self.assertIsNone(prefs.load_theme_preference(bad_json))
-            self.assertEqual(prefs.resolve_initial_theme(bad_json), "light")
+            self.assertEqual(prefs.resolve_initial_theme(bad_json), "dark")
 
             bad_value = os.path.join(td, "value.json")
             with open(bad_value, "w", encoding="utf-8") as fh:
                 json.dump({"theme": "neon"}, fh)
             self.assertIsNone(prefs.load_theme_preference(bad_value))
-            self.assertEqual(prefs.resolve_initial_theme(bad_value), "light")
+            self.assertEqual(prefs.resolve_initial_theme(bad_value), "dark")
             self.assertEqual(prefs.resolve_initial_theme(bad_value, override="dark"), "dark")
 
     def test_save_rejects_invalid_theme(self) -> None:
@@ -190,8 +190,8 @@ class ThemePreferenceTests(unittest.TestCase):
     def test_resolve_initial_theme_precedence(self) -> None:
         with tempfile.TemporaryDirectory(prefix="skilldock-prefs-") as td:
             path = os.path.join(td, "ui.json")
-            # 无偏好 → 默认浅色
-            self.assertEqual(prefs.resolve_initial_theme(path), "light")
+            # 无偏好 → 默认深色
+            self.assertEqual(prefs.resolve_initial_theme(path), "dark")
             # 已保存偏好生效
             prefs.save_theme_preference(path, "dark")
             self.assertEqual(prefs.resolve_initial_theme(path), "dark")
@@ -240,8 +240,12 @@ class _RecordingStyle:
 
     def __init__(self, root=None):
         self.theme = None
+        self.layouts = {}
         self.configure_calls: list[tuple[str, dict]] = []
         self.map_calls: list[tuple[str, dict]] = []
+
+    def layout(self, name, elements):
+        self.layouts[name] = elements
 
     def theme_use(self, name: str) -> None:
         self.theme = name

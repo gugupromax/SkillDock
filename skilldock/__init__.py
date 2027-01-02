@@ -16,5 +16,5 @@ import sys
 if sys.version_info < (3, 12):
     raise RuntimeError("SkillDock 源码需要 Python 3.12 或更高版本，也可使用 Windows 便携版。")
 
-__version__ = "0.4.0-rc2"
+__version__ = "0.4.0"
 __all__ = ["__version__"]

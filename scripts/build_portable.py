@@ -49,10 +49,23 @@ def main(argv: list[str] | None = None) -> int:
     os.makedirs(work, exist_ok=True)
 
     icon = os.path.join(ROOT, "assets", "skilldock.ico")
+    # Keep the Explorer version, title, and archive tied to the same version.
+    base, _, rc = __version__.partition("-rc")
+    numbers = (*map(int, base.split(".")), int(rc or "0"))
+    resource = os.path.join(work, "version.txt")
+    with open(resource, "w", encoding="utf-8") as fh:
+        fh.write(f"""VSVersionInfo(
+  ffi=FixedFileInfo(filevers={numbers}, prodvers={numbers}, flags={2 if rc else 0}),
+  kids=[StringFileInfo([StringTable('040904B0', [
+    StringStruct('FileDescription', 'SkillDock'),
+    StringStruct('FileVersion', '{__version__}'),
+    StringStruct('ProductName', 'SkillDock'),
+    StringStruct('ProductVersion', '{__version__}')])]),
+    VarFileInfo([VarStruct('Translation', [1033, 1200])])])""")
     cmd = [
         sys.executable, "-m", "PyInstaller",
         "--noconfirm", "--clean", "--windowed",
-        "--name", "SkillDock",
+        "--name", "SkillDock", "--version-file", resource,
         "--distpath", dist,
         "--workpath", work,
         "--specpath", spec_dir,
@@ -76,6 +89,13 @@ def main(argv: list[str] | None = None) -> int:
     if not os.path.isfile(exe):
         print("未生成可执行文件：", exe)
         return 2
+
+    docs = os.path.join(ROOT, "docs")
+    with open(os.path.join(docs, "先读我.txt"), encoding="utf-8") as fh:
+        readme = fh.read().replace("{version}", __version__)
+    with open(os.path.join(app_dir, "先读我.txt"), "w", encoding="utf-8-sig") as fh:
+        fh.write(readme)
+    shutil.copyfile(os.path.join(docs, "安装与分配.md"), os.path.join(app_dir, "安装与分配.md"))
 
     zip_name = f"SkillDock-{__version__}{suffix}-win64-portable.zip"
     zip_path = os.path.join(dist, zip_name)

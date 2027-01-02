@@ -13,6 +13,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 from typing import Any
 
+from .. import __version__
 from ..config import AppConfig
 from ..domain.models import OperationPlan, OperationRequest, Row
 from ..engine import Engine
@@ -167,7 +168,7 @@ class SkillDockApp:
             except Exception:
                 pass
 
-        root.title("SkillDock · 跨 Agent 技能管理器")
+        root.title(f"SkillDock {__version__} · 跨 Agent 技能管理器")
         root.geometry("1500x880")
         root.minsize(1200, 720)
         root.bind("<Map>", lambda e: apply_window_frame(root) if e.widget is root else None, add="+")

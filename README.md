@@ -2,7 +2,7 @@
 
 在一个窗口搜索技能、查看用途和可见客户端，管理公共库、项目技能和客户端链接。
 
-**0.4.0 RC2 预发布版**　[下载 Windows x64 便携包](https://github.com/gugupromax/SkillDock/releases/download/v0.4.0-rc2/SkillDock-0.4.0-rc2-win64-portable.zip) · [发布说明与校验文件](https://github.com/gugupromax/SkillDock/releases/tag/v0.4.0-rc2) · [安装与分配指南](docs/安装与分配.md)
+**0.4.0 正式版**　[下载 Windows x64 便携包](https://github.com/gugupromax/SkillDock/releases/download/v0.4.0/SkillDock-0.4.0-win64-portable.zip) · [发布说明与校验文件](https://github.com/gugupromax/SkillDock/releases/tag/v0.4.0) · [安装与分配指南](docs/安装与分配.md)
 
 - **查找技能**　按名称、用途、分类或客户端筛选，查看使用示例、入口位置和健康状态。
 - **按需分配**　从本地目录、ZIP 或公开 GitHub 仓库安装技能。也可以把公共库原件批量迁入独立原件库，按客户端建立目录链接。
@@ -10,11 +10,13 @@
 
 > 浏览和刷新不会修改技能。确认执行会改变本机文件或链接。首次迁移请先备份，选一个技能试用，并在客户端新会话中核对结果。彻底删除无法从归档恢复。
 
+本版未签名，仅在本机 Windows 11 隔离环境验证，未跨机验收。独立原件库的日常自动备份尚未启用，迁移前请先做[离线备份](docs/独立原件库离线备份.md)。
+
 ## 下载即用（Windows 便携版，不需要装 Python）
 
 拿到便携包和同名 `.sha256` 校验文件后，按以下步骤试用。
 
-1. 校验（可选）：`certutil -hashfile SkillDock-0.4.0-rc2-win64-portable.zip SHA256`，与 `.sha256` 里的值比对；
+1. 校验（可选）：`certutil -hashfile SkillDock-0.4.0-win64-portable.zip SHA256`，与 `.sha256` 里的值比对；
 2. 解压到任意**可写**目录（如 `D:\Tools\SkillDock`），双击 `SkillDock\SkillDock.exe` 即可；
 3. 解压后目录里自带 Python 运行时与 tkinter，**不需要**本机装 Python。本地管理可离线使用，从 GitHub 安装需要联网；
 4. 首次试用可先查看操作预览，关闭窗口即可取消。
